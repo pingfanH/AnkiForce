@@ -1,0 +1,9 @@
+<resources>
+    <style name="HomeTheme" parent="BaseHomeTheme">
+        <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
+    </style>
+    <style name="AppTheme" parent="BaseAppTheme">
+        <item name="android:navigationBarColor">@color/canvas</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

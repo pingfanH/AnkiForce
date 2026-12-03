@@ -1,0 +1,63 @@
+<resources>
+    <string-array name="module_scope">
+        <item>ankiforce.pingfanh.top</item>
+        <item>com.ichi2.anki</item>
+    </string-array>
+    <string name="app_name">Anki 强制背词</string>
+    <string name="service_name">Anki 背词弹窗</string>
+    <string name="service_description">按你设置的时间，在其他应用上方显示 AnkiDroid 复习卡。服务只负责显示弹窗，评分通过 AnkiDroid 的本地接口保存。你可以在背词应用内暂停计划。</string>
+    <string name="plan">复习计划</string>
+    <string name="deck_order">牌组顺序</string>
+    <string name="deck_access_ready">共 %1$d 个牌组 · 点按刷新</string>
+    <string name="deck_loading">正在读取牌组…</string>
+    <string name="deck_authorize">点按授权读取 AnkiDroid 牌组</string>
+    <string name="deck_install">点按安装 AnkiDroid</string>
+    <string name="deck_retry">读取失败 · 点按重试</string>
+    <string name="restart_anki">重启 AnkiDroid</string>
+    <string name="deck">单词牌组</string>
+    <string name="select_decks">选择牌组（可多选）</string>
+    <string name="sequential_decks">按顺序逐组学</string>
+    <string name="random_decks">随机顺序逐组学</string>
+    <string name="media_folder">连接 Anki 媒体文件夹</string>
+    <string name="root_read">使用 Root 只读访问此目录</string>
+    <string name="browse_folders">浏览目录</string>
+    <string name="template_name">%1$s · %2$s</string>
+    <string name="original_review">原卡复习</string>
+    <string name="interval">间隔（分钟）</string>
+    <string name="goal">每轮答题次数</string>
+    <string name="review_now">立即复习</string>
+    <string name="show_answer">显示答案</string>
+    <string name="snooze">稍后 5 分钟</string>
+    <string name="pause">暂停计划</string>
+    <string name="number">%1$d</string>
+    <string name="round_progress">%1$s  ·  已答 %2$d / %3$d</string>
+    <string name="rating_interval">%1$s\n%2$s</string>
+    <string name="enable">开启计划</string>
+    <string name="consent">每轮覆盖有卡可学的所选牌组。弹窗出现时会请求暂停其他媒体，评分保存到 AnkiDroid。</string>
+    <string name="more_menu">更多菜单</string>
+    <string name="more">更多</string>
+    <string name="drawer_item_state">%1$s，%2$s</string>
+    <string name="drawer_decks">牌组</string>
+    <string name="drawer_window">背词窗口</string>
+    <string name="drawer_media">媒体文件夹</string>
+    <string name="window_summary">选择复习卡片的弹出方式</string>
+    <string name="media_summary">连接卡片使用的录音、图片和字体</string>
+    <string name="about_summary">查看版本、作者和 GitHub 仓库</string>
+    <string name="window_auto_summary">优先使用已开启的无障碍服务</string>
+    <string name="window_access_summary">在当前应用上方显示卡片</string>
+    <string name="window_root_summary">使用 Root 打开复习窗口</string>
+    <string name="media_auto_summary">依次尝试 LSPosed 和 Root</string>
+    <string name="media_module_summary">通过 AnkiDroid 模块读取媒体</string>
+    <string name="media_root_summary">用 Root 查找并读取媒体目录</string>
+    <string name="media_folder_summary">用文件管理器选择目录或输入路径</string>
+    <string name="media_import_summary">复制所选文件到本应用</string>
+    <string name="about">关于</string>
+    <string name="back_to_home">返回首页</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_author">作者　pingfanh（@pingfanH）</string>
+    <string name="about_github">GitHub · pingfanH/AnkiForce</string>
+    <string name="github_url" translatable="false">https://github.com/pingfanH/AnkiForce</string>
+    <string name="about_description">配合 AnkiDroid 定时复习所选牌组，评分和下次复习时间由 AnkiDroid 保存。</string>
+    <string name="setup_in_options">可在左上角菜单查看牌组和弹窗的授权状态。</string>
+    <string name="pause_to_edit">要修改计划，请先点「暂停计划」。</string>
+</resources>

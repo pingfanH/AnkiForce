@@ -1,0 +1,3 @@
+<androidx.appcompat.widget.AppCompatCheckedTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/text1" style="@style/ChoiceRow" android:minHeight="60dp"
+    android:checkMark="?android:attr/listChoiceIndicatorSingle" />

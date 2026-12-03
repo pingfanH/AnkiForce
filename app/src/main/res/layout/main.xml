@@ -1,0 +1,7 @@
+<ankiforce.pingfanh.top.ReviewDrawer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/drawer" android:layout_width="match_parent" android:layout_height="match_parent">
+    <include layout="@layout/home_content" />
+    <View android:id="@+id/drawer_scrim" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#66000000" android:importantForAccessibility="no" android:visibility="invisible" />
+    <include layout="@layout/more_menu" />
+</ankiforce.pingfanh.top.ReviewDrawer>

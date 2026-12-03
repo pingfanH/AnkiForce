@@ -1,0 +1,35 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <com.google.android.material.textview.MaterialTextView android:id="@+id/round" android:layout_width="match_parent" android:layout_height="wrap_content"
+            app:drawableStartCompat="@drawable/ic_review_card" app:drawableTint="@color/accent"
+            android:drawablePadding="8dp" android:gravity="center_vertical" android:textAppearance="@style/Label" />
+        <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progress"
+            android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="8dp" />
+        <TextView android:id="@+id/template" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:textAppearance="@style/Label" />
+        <FrameLayout android:id="@+id/card_viewport" android:layout_width="match_parent" android:layout_height="220dp"
+            android:layout_marginTop="8dp">
+            <WebView android:id="@+id/card_face" android:layout_width="match_parent" android:layout_height="match_parent" />
+        </FrameLayout>
+        <TextView android:id="@+id/media_hint" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:textAppearance="@style/Label" android:visibility="gone"
+            android:accessibilityLiveRegion="polite" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/media_setup" style="@style/QuietButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/media_folder" android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/reveal" style="@style/PrimaryButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="22dp" android:text="@string/show_answer" />
+        <LinearLayout android:id="@+id/ratings" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="18dp" android:visibility="gone" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="6dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/native_review" style="@style/QuietButton"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/original_review" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/snooze" style="@style/QuietButton"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/snooze" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,7 @@
+.gradle/
+.signing/
+dist/
+.idea/
+**/build/
+local.properties
+*.iml

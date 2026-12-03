@@ -1,0 +1,18 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:paddingHorizontal="16dp" android:paddingTop="8dp" android:paddingBottom="16dp">
+    <com.google.android.material.card.MaterialCardView style="@style/PlanCard">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+            <com.google.android.material.textview.MaterialTextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:drawableStart="@drawable/ic_review_card" android:drawablePadding="12dp"
+                android:drawableTint="?attr/colorPrimary" android:textAppearance="@style/TextAppearance.Material3.TitleLarge" android:text="@string/app_name" />
+            <TextView android:id="@+id/about_version" style="@style/PlanLabel" android:layout_marginTop="12dp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:textAppearance="@style/TextAppearance.Material3.BodyMedium" android:text="@string/about_author" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:textAppearance="@style/TextAppearance.Material3.BodyMedium" android:text="@string/about_description" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/about_github"
+                style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/about_github" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</ScrollView>

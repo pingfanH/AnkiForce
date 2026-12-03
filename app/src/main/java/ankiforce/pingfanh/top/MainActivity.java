@@ -1,0 +1,494 @@
+package ankiforce.pingfanh.top;
+
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.Activity;
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.format.DateFormat;
+import android.text.TextUtils;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.inputmethod.InputMethodManager;
+import android.view.accessibility.AccessibilityManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.widget.ViewFlipper;
+
+import java.util.Collections;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.Date;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
+    private static final int HOME = 0, ABOUT = 1;
+    private ViewFlipper pages;
+    private MaterialToolbar toolbar;
+    private ReviewDrawer drawer;
+    private AlertDialog windowDialog;
+    private android.window.OnBackInvokedCallback pageBack;
+    private Plan plan;
+    private AnkiDroid anki;
+    private Button deckButton, mediaFolder;
+    private MaterialButtonToggleGroup mode;
+    private List<AnkiDroid.Deck> available = Collections.emptyList();
+    private final Set<Long> selected = new LinkedHashSet<>();
+    private EditText minutes, goal;
+    private TextView status;
+    private View homeHint, planEditHint;
+    private Button toggle, now, ankiAccess, overlayAccess;
+    private static boolean checkedRootOnEntry;
+    private static final AtomicBoolean restartInProgress = new AtomicBoolean();
+    private boolean checkingAccess, resumed;
+    private int accessRequest;
+    private boolean loaded, accessible;
+    private int loadNumber;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        setContentView(R.layout.main);
+        pages = findViewById(R.id.pages);
+        toolbar = findViewById(R.id.toolbar);
+        drawer = findViewById(R.id.drawer);
+        drawer.onStateChange(() -> {
+            if (drawer.isOpen()) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(pages.getWindowToken(), 0);
+            updateBack();
+        });
+        drawer.findViewById(R.id.nav_about).setOnClickListener(v -> {
+            drawer.slide(false, true);
+            showPage(ABOUT);
+        });
+        homeHint = findViewById(R.id.home_hint);
+        planEditHint = findViewById(R.id.plan_edit_hint);
+        ((TextView) findViewById(R.id.about_version)).setText(getString(R.string.about_version, BuildConfig.VERSION_NAME));
+        findViewById(R.id.about_github).setOnClickListener(v -> {
+            String url = getString(R.string.github_url);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (android.content.ActivityNotFoundException e) {
+                Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+            }
+        });
+        toolbar.setNavigationOnClickListener(v -> {
+            if (pages.getDisplayedChild() == HOME) drawer.slide(true, true);
+            else returnHome();
+        });
+        View page = findViewById(R.id.page);
+        View panel = findViewById(R.id.drawer_panel);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+            drawer.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                int bottom = Math.max(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom);
+                page.setPadding(bars.left, bars.top, bars.right, bottom);
+                panel.setPadding(bars.left, bars.top, 0, bars.bottom);
+                return insets;
+            });
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(getWindow().getDecorView().getSystemUiVisibility()
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+            drawer.setOnApplyWindowInsetsListener((view, insets) -> {
+                page.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                panel.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
+                return insets;
+            });
+        }
+        plan = new Plan(this);
+        anki = new AnkiDroid(this);
+        long[] draft = saved == null ? null : saved.getLongArray("decks");
+        if (draft == null) selected.addAll(plan.deckIds());
+        else for (long id : draft) selected.add(id);
+        deckButton = findViewById(R.id.decks);
+        mode = findViewById(R.id.mode);
+        mode.check(plan.random() ? R.id.random_decks : R.id.sequential_decks);
+        mediaFolder = drawer.findViewById(R.id.media_folder);
+        mediaFolder.setOnClickListener(v -> chooseMedia());
+        deckButton.setOnClickListener(v -> chooseDecks());
+        minutes = findViewById(R.id.minutes);
+        goal = findViewById(R.id.goal);
+        status = findViewById(R.id.status);
+        toggle = findViewById(R.id.toggle);
+        now = findViewById(R.id.review_now);
+        ankiAccess = drawer.findViewById(R.id.anki_access);
+        overlayAccess = drawer.findViewById(R.id.overlay_access);
+        OptionText.describe(overlayAccess, R.string.window_summary);
+        OptionText.describe(mediaFolder, R.string.media_summary);
+        OptionText.describe(drawer.findViewById(R.id.nav_about), R.string.about_summary);
+        minutes.setText(getString(R.string.number, plan.minutes()));
+        goal.setText(getString(R.string.number, plan.goal()));
+        toggle.setOnClickListener(v -> toggle());
+        now.setOnClickListener(v -> {
+            plan.now();
+            if (Access.privileged(this) && !ReviewController.hasAccessibilityWindow()) startActivity(ScheduledReviewActivity.intent(this));
+        });
+        ankiAccess.setOnClickListener(v -> connectAnki());
+        overlayAccess.setOnClickListener(v -> chooseWindow());
+        updateDeckLabel();
+        showPage(saved != null && saved.getBoolean("about_open", saved.getInt("page") == 2) ? ABOUT : HOME);
+        if (saved != null && saved.getBoolean("menu_open")) drawer.slide(true, false);
+        if (saved != null && saved.getBoolean("window_dialog")) chooseWindow();
+    }
+
+    private void chooseWindow() {
+        CharSequence[] choices = {
+                OptionText.describe(this, "自动选择", R.string.window_auto_summary),
+                OptionText.describe(this, serviceEnabled() ? "无障碍 · 已开启" : "无障碍 · 待开启", R.string.window_access_summary),
+                OptionText.describe(this, Access.root(this) ? "Root · 已获取" : "Root · 待授权", R.string.window_root_summary)};
+        Access.WindowMode[] modes = Access.WindowMode.values();
+        AlertDialog.Builder builder = new MaterialAlertDialogBuilder(this).setTitle(R.string.drawer_window)
+                .setSingleChoiceItems(choices, Access.windowMode(this).ordinal(), (d, which) -> {
+                    Access.WindowMode selectedMode = modes[which];
+                    d.dismiss();
+                    Access.selectWindow(this, selectedMode);
+                    render();
+                    if (selectedMode == Access.WindowMode.ACCESSIBILITY && !serviceEnabled())
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    if (selectedMode == Access.WindowMode.ROOT && !Access.root(this)) refreshAccess(true);
+                }).setNegativeButton(android.R.string.cancel, null);
+        if (Access.root(this) && AnkiDroid.installed(this) && plan.pending() == null && !restartInProgress.get())
+            builder.setNeutralButton(R.string.restart_anki, (d, w) -> restartAnkiDroid());
+        windowDialog = builder.show();
+        windowDialog.setOnDismissListener(d -> windowDialog = null);
+    }
+
+    private void showPage(int page) {
+        pages.setDisplayedChild(page);
+        drawer.setHome(page == HOME);
+        int title = page == ABOUT ? R.string.about : R.string.app_name;
+        toolbar.setTitle(title);
+        toolbar.setNavigationIcon(page == HOME ? R.drawable.ic_menu : R.drawable.ic_back);
+        toolbar.setNavigationContentDescription(page == HOME ? R.string.more_menu : R.string.back_to_home);
+        if (Build.VERSION.SDK_INT >= 28) pages.setAccessibilityPaneTitle(getString(title));
+        updateBack();
+    }
+
+    private void updateBack() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (pageBack != null) getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(pageBack);
+            pageBack = drawer.isOpen() ? () -> drawer.slide(false, true) : pages.getDisplayedChild() == HOME ? null : this::returnHome;
+            if (pageBack != null) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, pageBack);
+        }
+    }
+
+    private void returnHome() {
+        showPage(HOME);
+    }
+
+    @Override @SuppressWarnings("deprecation") public void onBackPressed() {
+        if (drawer.isOpen()) drawer.slide(false, true);
+        else if (pages.getDisplayedChild() == HOME) super.onBackPressed();
+        else returnHome();
+    }
+
+    @Override protected void onDestroy() {
+        if (windowDialog != null) windowDialog.dismiss();
+        if (Build.VERSION.SDK_INT >= 33 && pageBack != null)
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(pageBack);
+        super.onDestroy();
+    }
+
+    @Override protected void onPostResume() {
+        super.onPostResume();
+        ReviewController.homeVisible(this);
+    }
+
+    private void refreshAccess(boolean retryRoot) {
+        if (checkingAccess && !retryRoot) return;
+        int request = ++accessRequest;
+        boolean askRoot = retryRoot || (!checkedRootOnEntry && Access.usesRoot(this));
+        checkedRootOnEntry = true;
+        checkingAccess = true;
+        render();
+        android.content.Context app = getApplicationContext();
+        Access.IO.execute(() -> {
+            Access.refresh(app, askRoot);
+            runOnUiThread(() -> {
+                if (isDestroyed() || request != accessRequest) return;
+                checkingAccess = false;
+                render();
+                if (resumed) {
+                    EnhancedReviewService.sync(this);
+                    if (retryRoot && !Access.root(this)) Toast.makeText(this, "未获得 Root，请检查超级用户授权。", Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+
+    private void restartAnkiDroid() {
+        if (!Access.root(this) || !restartInProgress.compareAndSet(false, true)) return;
+        android.content.Context app = getApplicationContext();
+        render();
+        // Share the provider queue so a restart cannot interrupt a grade write.
+        AnkiDroid.IO.execute(() -> {
+            String result;
+            try {
+                if (new Plan(app).pending() != null) {
+                    result = "请先完成当前评分，再重启 AnkiDroid。";
+                } else {
+                    RootMedia.restartAnki(app.getCacheDir());
+                    result = "AnkiDroid 已重启";
+                }
+            } catch (java.io.IOException e) {
+                result = "重启失败，请确认 AnkiDroid 已安装并允许 AnkiForce 使用 Root。";
+            }
+            String message = result;
+            runOnUiThread(() -> {
+                restartInProgress.set(false);
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show();
+                if (!isDestroyed() && resumed) {
+                    reload();
+                    refreshAccess(false);
+                }
+            });
+        });
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("about_open", pages.getDisplayedChild() == ABOUT);
+        out.putBoolean("menu_open", drawer.isOpen());
+        out.putBoolean("window_dialog", windowDialog != null && windowDialog.isShowing());
+        out.putLongArray("decks", selected.stream().mapToLong(Long::longValue).toArray());
+    }
+
+    @Override protected void onRestart() {
+        super.onRestart();
+        // The user may have enabled this app in their superuser manager while we were away.
+        // A manager returning from the current su request should finish that request first.
+        if (!checkingAccess) checkedRootOnEntry = false;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        plan.prefs.registerOnSharedPreferenceChangeListener(this);
+        Access.state(this).registerOnSharedPreferenceChangeListener(this);
+        reload();
+        refreshAccess(false);
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        plan.prefs.unregisterOnSharedPreferenceChangeListener(this);
+        Access.state(this).unregisterOnSharedPreferenceChangeListener(this);
+        super.onPause();
+    }
+
+    private boolean serviceEnabled() {
+        // Android can take a moment to rebind an enabled service after an APK update.
+        String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        ComponentName own = new ComponentName(this, ReviewService.class);
+        if (enabled != null) {
+            for (String item : enabled.split(":")) if (own.equals(ComponentName.unflattenFromString(item))) return true;
+        }
+        AccessibilityManager manager = getSystemService(AccessibilityManager.class);
+        for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            android.content.pm.ServiceInfo service = info.getResolveInfo().serviceInfo;
+            if (getPackageName().equals(service.packageName) && ReviewService.class.getName().equals(service.name)) return true;
+        }
+        return false;
+    }
+
+    private void reload() {
+        int request = ++loadNumber;
+        loaded = false;
+        boolean installed = AnkiDroid.installed(this);
+        boolean permitted = installed && AnkiDroid.hasPermission(this);
+        setDeckSummary(getText(permitted ? R.string.deck_loading : installed ? R.string.deck_authorize : R.string.deck_install));
+        render();
+        if (!permitted) {
+            setDecks(Collections.emptyList());
+            return;
+        }
+        AnkiDroid.IO.execute(() -> {
+            try {
+                List<AnkiDroid.Deck> decks = anki.decks();
+                runOnUiThread(() -> {
+                    if (isDestroyed() || request != loadNumber) return;
+                    setDecks(decks);
+                    loaded = !decks.isEmpty();
+                    setDeckSummary(getString(R.string.deck_access_ready, decks.size()));
+                    render();
+                });
+            } catch (RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || request != loadNumber) return;
+                    setDecks(Collections.emptyList());
+                    setDeckSummary(getText(R.string.deck_retry));
+                    if (drawer.isOpen()) Toast.makeText(this, AnkiDroid.explain(e), Toast.LENGTH_LONG).show();
+                    render();
+                });
+            }
+        });
+    }
+
+    private void setDeckSummary(CharSequence summary) {
+        ankiAccess.setText(OptionText.describe(this, getText(R.string.drawer_decks), summary));
+        ankiAccess.setTooltipText(summary);
+    }
+
+    private void setDecks(List<AnkiDroid.Deck> decks) {
+        available = decks;
+        if (!decks.isEmpty()) {
+            Set<Long> ids = new LinkedHashSet<>();
+            for (AnkiDroid.Deck deck : decks) ids.add(deck.id());
+            selected.retainAll(ids);
+            if (selected.isEmpty() && !plan.enabled()) selected.add(decks.get(0).id());
+        }
+        updateDeckLabel();
+    }
+
+    private void updateDeckLabel() {
+        List<String> names = new ArrayList<>();
+        for (AnkiDroid.Deck deck : available) if (selected.contains(deck.id())) names.add(deck.name());
+        deckButton.setText(names.isEmpty() ? getString(R.string.select_decks) : TextUtils.join("、", names));
+    }
+
+    private void chooseDecks() {
+        List<AnkiDroid.Deck> choices = new ArrayList<>(available);
+        Set<Long> draft = new LinkedHashSet<>(selected);
+        String[] names = new String[choices.size()];
+        boolean[] checked = new boolean[choices.size()];
+        for (int i = 0; i < choices.size(); i++) {
+            names[i] = choices.get(i).name();
+            checked[i] = draft.contains(choices.get(i).id());
+        }
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.select_decks)
+                .setMultiChoiceItems(names, checked, (d, i, on) -> {
+                    long id = choices.get(i).id();
+                    if (on) draft.add(id); else draft.remove(id);
+                    ((AlertDialog) d).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!draft.isEmpty());
+                }).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    selected.clear();
+                    for (AnkiDroid.Deck deck : choices) if (draft.contains(deck.id())) selected.add(deck.id());
+                    updateDeckLabel();
+                    render();
+                }).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!draft.isEmpty());
+    }
+
+    private void chooseMedia() {
+        startActivity(new Intent(this, MediaFolderActivity.class));
+    }
+
+    private void setDrawerState(Button row, String state) {
+        if (TextUtils.equals(state, row.getTooltipText())) return;
+        row.setTooltipText(state);
+        if (Build.VERSION.SDK_INT >= 30) row.setStateDescription(state);
+        else row.setContentDescription(getString(R.string.drawer_item_state, row.getText(), state));
+    }
+
+    @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+        render();
+        if (resumed && "module".equals(key) && ModuleMedia.active())
+            EnhancedReviewService.sync(this);
+    }
+
+    private void render() {
+        boolean enhanced = Access.privileged(this);
+        boolean fallback = serviceEnabled();
+        Access.WindowMode windowMode = Access.windowMode(this);
+        accessible = enhanced || (windowMode != Access.WindowMode.ROOT && fallback);
+        String window = switch (windowMode) {
+            case ROOT -> Access.root(this) ? "Root" : "Root · 待授权";
+            case ACCESSIBILITY -> fallback ? "无障碍" : "无障碍 · 待开启";
+            case AUTO -> fallback ? "自动 · 无障碍" : Access.root(this) ? "自动 · Root" : enhanced ? "自动 · 模块" : "自动选择";
+        };
+        setDrawerState(overlayAccess, window);
+        String source = switch (MediaFiles.source(this)) {
+            case AUTO -> "自动选择";
+            case MODULE -> "LSPosed";
+            case ROOT -> "Root";
+            case FOLDER -> "手动选择";
+        };
+        setDrawerState(mediaFolder, source);
+        boolean active = plan.enabled();
+        String text = plan.status();
+        if (active) {
+            String time = DateFormat.getTimeFormat(this).format(new Date(plan.due()));
+            String next = !accessible ? "等待开启背词弹窗" : plan.due() <= System.currentTimeMillis()
+                    ? "本轮复习中" : "下次复习 " + time;
+            if (plan.done() > 0) next += " · 已答 " + plan.done() + " / " + plan.roundTarget();
+            text = text.isEmpty() ? next : next + "\n" + text;
+        } else if (text.isEmpty()) {
+            text = "计划尚未开启";
+        }
+        status.setText(text);
+        toggle.setText(active ? R.string.pause : R.string.enable);
+        toggle.setEnabled(active || (loaded && accessible && !selected.isEmpty()));
+        homeHint.setVisibility(!active && !toggle.isEnabled() && !checkingAccess ? View.VISIBLE : View.GONE);
+        planEditHint.setVisibility(active ? View.VISIBLE : View.GONE);
+        now.setVisibility(active ? View.VISIBLE : View.GONE);
+        now.setEnabled(active && accessible && loaded);
+        deckButton.setEnabled(!active && loaded);
+        for (int i = 0; i < mode.getChildCount(); i++) mode.getChildAt(i).setEnabled(!active);
+        findViewById(R.id.interval_field).setEnabled(!active);
+        findViewById(R.id.count_field).setEnabled(!active);
+    }
+
+    private void connectAnki() {
+        if (!AnkiDroid.installed(this)) {
+            Intent download = new Intent(Intent.ACTION_VIEW, Uri.parse("https://ankidroid.org/"));
+            try { startActivity(download); }
+            catch (android.content.ActivityNotFoundException e) {
+                Toast.makeText(this, "请先安装 AnkiDroid。", Toast.LENGTH_LONG).show();
+            }
+        } else if (AnkiDroid.hasPermission(this)) {
+            reload();
+        } else if (getPreferences(MODE_PRIVATE).getBoolean("requested", false)
+                && !shouldShowRequestPermissionRationale(AnkiDroid.PERMISSION)) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        } else {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("requested", true).apply();
+            requestPermissions(new String[]{AnkiDroid.PERMISSION}, 1);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == 1) reload();
+    }
+
+    private void toggle() {
+        if (plan.enabled()) {
+            plan.pause("计划已暂停");
+            EnhancedReviewService.sync(this);
+            return;
+        }
+        int interval = number(minutes, 1440);
+        int count = number(goal, 100);
+        if (interval > 0 && count > 0 && !selected.isEmpty() && accessible && loaded) {
+            plan.start(new ArrayList<>(selected), mode.getCheckedButtonId() == R.id.random_decks, interval, count);
+            EnhancedReviewService.sync(this);
+        }
+    }
+
+    private int number(EditText input, int max) {
+        try {
+            int value = Integer.parseInt(input.getText().toString());
+            if (value >= 1 && value <= max) return value;
+        } catch (NumberFormatException ignored) { }
+        input.setError("请输入 1 到 " + max + " 之间的整数");
+        return 0;
+    }
+}
