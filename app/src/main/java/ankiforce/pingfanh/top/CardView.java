@@ -33,7 +33,7 @@ final class CardView {
     private final WebView web;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MediaFiles media;
-    private final AnkiDroid.Card card;
+    private AnkiDroid.Card card;
     private final BiConsumer<String, Boolean> hint;
     private final CardSpeech speech;
     private record Clip(String file, SpeechTags.Line line) {}
@@ -47,10 +47,9 @@ final class CardView {
     private MediaPlayer player;
 
     @SuppressLint("SetJavaScriptEnabled") // Templates can use JS. The isolated page has no native bridge or network access.
-    CardView(WebView web, MediaFiles media, AnkiDroid.Card card, BiConsumer<String, Boolean> hint) {
+    CardView(WebView web, MediaFiles media, BiConsumer<String, Boolean> hint) {
         this.web = web;
         this.media = media;
-        this.card = card;
         this.hint = hint;
         speech = new CardSpeech(web.getContext());
         web.getSettings().setAllowFileAccess(false);
@@ -114,7 +113,8 @@ final class CardView {
 
     private String pageUrl() { return BASE + "__face_" + page + ".html"; }
 
-    void show(boolean answer) {
+    void show(AnkiDroid.Card card, boolean answer) {
+        this.card = card;
         page++;
         answerSide = answer;
         missingIndex = -1;
@@ -209,7 +209,7 @@ final class CardView {
 
     void mediaChanged() {
         int retry = missingIndex;
-        show(answerSide);
+        show(card, answerSide);
         replayWhenLoaded = retry;
     }
 

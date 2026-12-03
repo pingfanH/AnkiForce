@@ -150,7 +150,18 @@ final class AnkiDroid {
                 throw new Problem("无法读取 AnkiDroid 的评分选项。");
             }
         }
-        Uri uri = new CardKey(note, ord, 0, 0).uri();
+        return readCard(new CardKey(note, ord, 0, 0), deckId, names, intervals);
+    }
+
+    Card previous(CardKey key) {
+        Card card = readCard(key, 0, deckNames(null), new String[0]);
+        if (card.key().id() != key.id()) throw new Problem("上一张卡已被替换。");
+        return card;
+    }
+
+    private Card readCard(CardKey address, long deckId, Map<Long, String> names, String[] intervals) {
+        long note = address.note();
+        int ord = address.ord();
         long mid;
         String values;
         try (Cursor c = query(Uri.withAppendedPath(NOTES, Long.toString(note)), new String[]{"mid", "flds"}, null, null)) {
@@ -169,7 +180,7 @@ final class AnkiDroid {
             templateOrd = c.getInt(3) == 1 ? 0 : ord;
         }
         String[] columns = {"_id", "reps", "question", "answer", "card_name", "deck_id"};
-        try (Cursor c = query(uri, columns, null, null)) {
+        try (Cursor c = query(address.uri(), columns, null, null)) {
             if (!c.moveToFirst()) throw new Problem("这张卡已更改，请重新开始复习。");
             CardKey key = new CardKey(note, ord, c.getLong(0), c.getInt(1));
             long actualDeck = c.getLong(5);

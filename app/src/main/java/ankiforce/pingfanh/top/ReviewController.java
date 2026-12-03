@@ -171,12 +171,12 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     }
 
     private void show(AnkiDroid.Card card) {
-        long shown = SystemClock.elapsedRealtime();
         boolean inActivity = getBaseContext() instanceof Activity;
         int type = inActivity ? WindowManager.LayoutParams.TYPE_APPLICATION : WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
         Context visual = getBaseContext();
-        popup = new ReviewPopup(visual, type, plan, card, media,
-                ease -> grade(card, ease, SystemClock.elapsedRealtime() - shown),
+        AnkiDroid.CardKey previous = plan.previous();
+        popup = new ReviewPopup(visual, type, plan, card, media, previous == null ? null : () -> anki.previous(previous),
+                ease -> grade(card, ease, popup.answerMillis()),
                 plan::snooze, () -> openDeck(card), this::chooseMedia);
         try {
             popup.show();

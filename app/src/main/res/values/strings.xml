@@ -27,6 +27,12 @@
     <string name="goal">每轮答题次数</string>
     <string name="review_now">立即复习</string>
     <string name="show_answer">显示答案</string>
+    <string name="previous_card">上一张</string>
+    <string name="return_current">返回当前卡</string>
+    <string name="previous_template">上一张 · %1$s · %2$s</string>
+    <string name="loading_previous">读取中…</string>
+    <string name="previous_unavailable">无法读取上一张卡，请确认它仍在 AnkiDroid 中。</string>
+    <string name="show_question">显示正面</string>
     <string name="snooze">稍后 5 分钟</string>
     <string name="pause">暂停计划</string>
     <string name="number">%1$d</string>

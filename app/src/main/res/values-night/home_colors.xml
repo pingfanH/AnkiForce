@@ -1,10 +1,12 @@
 <resources>
-    <color name="home_background">#13151A</color>
-    <color name="home_card">#1E2027</color>
-    <color name="home_line">#383D49</color>
-    <color name="home_ink">#E1E3EE</color>
-    <color name="home_muted">#BEC5D4</color>
-    <color name="home_accent">#AAC8FF</color>
-    <color name="home_status">#273A59</color>
-    <color name="home_on_primary">#172C49</color>
+    <color name="home_background">#101A16</color>
+    <color name="home_card">#192720</color>
+    <color name="home_line">#374D41</color>
+    <color name="home_ink">#EBF4ED</color>
+    <color name="home_muted">#B6CABC</color>
+    <color name="home_accent">#8AD9B7</color>
+    <color name="home_status">#28493B</color>
+    <color name="home_on_primary">#073C2A</color>
+    <color name="home_outline">#849E8C</color>
+    <color name="home_track">#365A48</color>
 </resources>

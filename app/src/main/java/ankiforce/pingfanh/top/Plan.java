@@ -53,7 +53,8 @@ final class Plan {
     String status() { return prefs.getString("status", ""); }
 
     void start(List<Long> decks, boolean random, int minutes, int goal) {
-        clearPending(prefs.edit()).putString(RUN, UUID.randomUUID().toString())
+        clearPending(prefs.edit()).remove("previous_note").remove("previous_ord").remove("previous_id")
+                .remove("previous_reps").putString(RUN, UUID.randomUUID().toString())
                 .putString("decks", TextUtils.join(",", decks)).putBoolean("random", random)
                 .remove("last_deck").remove("deck").remove("name").remove("round_queue").remove("round_target")
                 .putInt("minutes", minutes).putInt("goal", goal).putInt("done", 0)
@@ -96,6 +97,12 @@ final class Plan {
                 prefs.getLong("pending_id", 0), prefs.getInt("pending_reps", 0));
     }
 
+    AnkiDroid.CardKey previous() {
+        if (!prefs.contains("previous_id")) return null;
+        return new AnkiDroid.CardKey(prefs.getLong("previous_note", 0), prefs.getInt("previous_ord", 0),
+                prefs.getLong("previous_id", 0), prefs.getInt("previous_reps", 0));
+    }
+
     // Persist the pre-answer state before sending a write to another process.
     boolean beginGrade(AnkiDroid.CardKey key, long deck) {
         return prefs.edit().putLong("pending_note", key.note()).putInt("pending_ord", key.ord())
@@ -109,10 +116,13 @@ final class Plan {
     }
 
     boolean settle(boolean graded) {
-        if (pending() == null) return false;
+        AnkiDroid.CardKey pending = pending();
+        if (pending == null) return false;
         SharedPreferences.Editor edit = clearPending(prefs.edit());
         boolean complete = false;
         if (graded) {
+            edit.putLong("previous_note", pending.note()).putInt("previous_ord", pending.ord())
+                    .putLong("previous_id", pending.id()).putInt("previous_reps", pending.reps());
             List<Long> queue = remaining();
             if (queue != null) queue.remove(Long.valueOf(prefs.getLong("pending_deck", 0)));
             int answered = done() + 1;

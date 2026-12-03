@@ -1,39 +1,45 @@
 <resources>
-    <color name="ink">#192D28</color>
-    <color name="muted">#4D655D</color>
     <color name="accent">#17694F</color>
-    <color name="canvas">#F7F8F3</color>
 
-    <style name="BaseAppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="BaseAppTheme" parent="BaseHomeTheme">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">@color/accent</item>
-        <item name="android:windowBackground">@color/canvas</item>
-        <item name="android:statusBarColor">@color/canvas</item>
-        <item name="android:navigationBarColor">@color/ink</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">@color/home_accent</item>
+        <item name="android:windowBackground">@color/home_background</item>
+        <item name="android:statusBarColor">@color/home_background</item>
+        <item name="android:navigationBarColor">@color/home_background</item>
+        <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
     </style>
     <style name="AppTheme" parent="BaseAppTheme" />
-    <style name="OverlayTheme" parent="Theme.Material3.Light.Dialog">
-        <item name="android:colorAccent">@color/accent</item>
+    <style name="OverlayTheme" parent="Theme.Material3.DayNight.Dialog">
+        <item name="android:colorAccent">@color/home_accent</item>
         <item name="android:windowBackground">@drawable/sheet</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@android:color/white</item>
+        <item name="colorPrimary">@color/home_accent</item>
+        <item name="colorOnPrimary">@color/home_on_primary</item>
+        <item name="colorPrimaryContainer">@color/home_status</item>
+        <item name="colorOnPrimaryContainer">@color/home_ink</item>
+        <item name="colorSecondary">@color/home_accent</item>
+        <item name="colorSecondaryContainer">@color/home_status</item>
+        <item name="colorOnSecondaryContainer">@color/home_ink</item>
+        <item name="colorSurface">@color/home_card</item>
+        <item name="colorOnSurface">@color/home_ink</item>
+        <item name="colorOnSurfaceVariant">@color/home_muted</item>
+        <item name="android:textColorLink">@color/home_accent</item>
         <item name="android:backgroundDimAmount">0.55</item>
         <item name="android:windowTitleStyle">@android:style/TextAppearance.Material.Title</item>
     </style>
     <style name="Label" parent="android:style/TextAppearance.Material.Body1">
-        <item name="android:textColor">@color/muted</item>
+        <item name="android:textColor">@color/home_muted</item>
         <item name="android:textSize">15sp</item>
     </style>
     <style name="PrimaryButton" parent="Widget.Material3.Button">
-        <item name="android:backgroundTint">@color/accent</item>
-        <item name="android:textColor">@android:color/white</item>
+        <item name="backgroundTint">@color/home_accent</item>
+        <item name="android:textColor">@color/home_on_primary</item>
         <item name="android:minHeight">52dp</item>
     </style>
     <style name="QuietButton" parent="Widget.Material3.Button.TextButton">
         <item name="android:textAllCaps">false</item>
-        <item name="android:textColor">@color/accent</item>
+        <item name="android:textColor">@color/home_accent</item>
         <item name="android:minHeight">48dp</item>
     </style>
 </resources>

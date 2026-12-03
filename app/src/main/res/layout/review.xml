@@ -3,12 +3,19 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="20dp">
         <com.google.android.material.textview.MaterialTextView android:id="@+id/round" android:layout_width="match_parent" android:layout_height="wrap_content"
-            app:drawableStartCompat="@drawable/ic_review_card" app:drawableTint="@color/accent"
+            app:drawableStartCompat="@drawable/ic_review_card" app:drawableTint="@color/home_accent"
             android:drawablePadding="8dp" android:gravity="center_vertical" android:textAppearance="@style/Label" />
         <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progress"
-            android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="8dp" />
-        <TextView android:id="@+id/template" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" android:textAppearance="@style/Label" />
+            android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="8dp"
+            app:indicatorColor="@color/home_accent" app:trackColor="@color/home_track" app:trackCornerRadius="2dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/template" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:textAppearance="@style/Label" android:accessibilityLiveRegion="polite" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/previous_card" style="@style/QuietButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/previous_card" android:visibility="gone" />
+        </LinearLayout>
         <FrameLayout android:id="@+id/card_viewport" android:layout_width="match_parent" android:layout_height="220dp"
             android:layout_marginTop="8dp">
             <WebView android:id="@+id/card_face" android:layout_width="match_parent" android:layout_height="match_parent" />
