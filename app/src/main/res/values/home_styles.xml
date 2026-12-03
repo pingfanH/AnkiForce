@@ -34,6 +34,12 @@
         <item name="android:colorAccent">@color/home_accent</item>
     </style>
     <style name="HomeTheme" parent="BaseHomeTheme" />
+    <style name="PlanPermissionAction" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:visibility">gone</item>
+    </style>
     <style name="MediaPickerTheme" parent="HomeTheme">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -111,6 +117,16 @@
         <item name="android:layout_marginTop">8dp</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
+    <style name="PlanDeckButton" parent="Widget.Material3.Button.OutlinedButton.Icon">
+        <item name="backgroundTint">@color/plan_deck_background</item>
+        <item name="strokeColor">@color/plan_deck_outline</item>
+        <item name="android:textColor">@color/plan_deck_content</item>
+        <item name="iconTint">@color/plan_deck_content</item>
+    </style>
+    <style name="PlanActionButton" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/plan_action_background</item>
+        <item name="android:textColor">@color/plan_button_content</item>
+    </style>
     <style name="OrderButton" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_weight">1</item>
@@ -120,7 +136,8 @@
         <item name="android:paddingStart">6dp</item>
         <item name="android:paddingEnd">6dp</item>
         <item name="backgroundTint">@color/order_fill</item>
-        <item name="android:textColor">@color/home_ink</item>
+        <item name="android:textColor">@color/order_content</item>
+        <item name="iconTint">@color/order_content</item>
     </style>
     <style name="PlanNumber" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="android:layout_width">0dp</item>

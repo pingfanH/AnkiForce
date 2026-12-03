@@ -12,6 +12,11 @@
     <string name="deck_loading">正在读取牌组…</string>
     <string name="deck_authorize">点按授权读取 AnkiDroid 牌组</string>
     <string name="deck_install">点按安装 AnkiDroid</string>
+    <string name="deck_empty">共 0 个牌组 · 点按刷新</string>
+    <string name="deck_permission_retry">尚未获得牌组权限，点按授权可再次申请。</string>
+    <string name="deck_permission_title">需要访问 AnkiDroid 牌组</string>
+    <string name="deck_permission_settings">请在本应用的「权限」或「权限管理」中允许「读取并写入 AnkiDroid 数据库」，然后返回。AnkiForce 用这项权限读取牌组并保存评分。</string>
+    <string name="open_settings">打开设置</string>
     <string name="deck_retry">读取失败 · 点按重试</string>
     <string name="restart_anki">重启 AnkiDroid</string>
     <string name="deck">单词牌组</string>
@@ -64,6 +69,11 @@
     <string name="about_github">GitHub · pingfanH/AnkiForce</string>
     <string name="github_url" translatable="false">https://github.com/pingfanH/AnkiForce</string>
     <string name="about_description">配合 AnkiDroid 定时复习所选牌组，评分和下次复习时间由 AnkiDroid 保存。</string>
-    <string name="setup_in_options">可在左上角菜单查看牌组和弹窗的授权状态。</string>
+    <string name="plan_needs_permissions">缺少权限，暂时无法开启计划</string>
+    <string name="checking_window_access">正在检查背词弹窗权限…</string>
+    <string name="grant_deck_access">授权访问 AnkiDroid 牌组</string>
+    <string name="setup_window_access">设置背词弹窗权限</string>
+    <string name="enable_review_service">开启背词无障碍服务</string>
+    <string name="grant_window_root">授予背词弹窗 Root 权限</string>
     <string name="pause_to_edit">要修改计划，请先点「暂停计划」。</string>
 </resources>

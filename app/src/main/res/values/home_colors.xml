@@ -1,12 +1,18 @@
 <resources>
-    <color name="home_background">#F3F7F2</color>
-    <color name="home_card">#FDFEFB</color>
-    <color name="home_line">#D2DFD3</color>
-    <color name="home_ink">#172D22</color>
-    <color name="home_muted">#496152</color>
+    <color name="home_background">#F6F5F0</color>
+    <color name="home_card">#FFFFFF</color>
+    <color name="home_line">#D9D9D0</color>
+    <color name="home_ink">#232722</color>
+    <color name="home_muted">#545951</color>
     <color name="home_accent">@color/accent</color>
-    <color name="home_status">#D9EFE0</color>
+    <color name="home_status">#EEEDE5</color>
     <color name="home_on_primary">#FFFFFF</color>
-    <color name="home_outline">#718578</color>
-    <color name="home_track">#BDDAC7</color>
+    <color name="home_outline">#73766C</color>
+    <color name="home_track">#D7DFD6</color>
+    <color name="plan_emphasis">@color/home_accent</color>
+    <color name="on_plan_emphasis">#FFFFFF</color>
+    <color name="on_plan_disabled">#62665E</color>
+    <color name="plan_idle_surface">#EAE6DA</color>
+    <color name="on_plan_idle_surface">@color/home_ink</color>
+    <color name="plan_disabled_surface">#E4E4DC</color>
 </resources>

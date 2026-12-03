@@ -35,6 +35,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final int HOME = 0, ABOUT = 1;
+    private static final int REQUEST_ANKI = 1;
+    private enum DeckState { INSTALL, AUTHORIZE, LOADING, READY, EMPTY, RETRY }
     private ViewFlipper pages;
     private MaterialToolbar toolbar;
     private ReviewDrawer drawer;
@@ -48,13 +50,15 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     private final Set<Long> selected = new LinkedHashSet<>();
     private EditText minutes, goal;
     private TextView status;
-    private View homeHint, planEditHint;
+    private View planEditHint;
+    private Button grantDeckAccess, grantWindowAccess;
     private Button toggle, now, ankiAccess, overlayAccess;
     private static boolean checkedRootOnEntry;
     private static final AtomicBoolean restartInProgress = new AtomicBoolean();
     private boolean checkingAccess, resumed;
     private int accessRequest;
-    private boolean loaded, accessible;
+    private DeckState deckState = DeckState.LOADING;
+    private boolean accessible, requestingPermission, pickWhenReady;
     private int loadNumber;
 
     @Override protected void onCreate(Bundle saved) {
@@ -71,7 +75,16 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             drawer.slide(false, true);
             showPage(ABOUT);
         });
-        homeHint = findViewById(R.id.home_hint);
+        grantDeckAccess = findViewById(R.id.grant_deck_access);
+        grantDeckAccess.setOnClickListener(v -> connectAnki(true));
+        grantWindowAccess = findViewById(R.id.grant_window_access);
+        grantWindowAccess.setOnClickListener(v -> {
+            switch (Access.windowMode(this)) {
+                case AUTO -> chooseWindow();
+                case ACCESSIBILITY -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                case ROOT -> refreshAccess(true);
+            }
+        });
         planEditHint = findViewById(R.id.plan_edit_hint);
         ((TextView) findViewById(R.id.about_version)).setText(getString(R.string.about_version, BuildConfig.VERSION_NAME));
         findViewById(R.id.about_github).setOnClickListener(v -> {
@@ -113,6 +126,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         }
         plan = new Plan(this);
         anki = new AnkiDroid(this);
+        pickWhenReady = saved != null && saved.getBoolean("pick_when_ready");
         long[] draft = saved == null ? null : saved.getLongArray("decks");
         if (draft == null) selected.addAll(plan.deckIds());
         else for (long id : draft) selected.add(id);
@@ -121,7 +135,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         mode.check(plan.random() ? R.id.random_decks : R.id.sequential_decks);
         mediaFolder = drawer.findViewById(R.id.media_folder);
         mediaFolder.setOnClickListener(v -> chooseMedia());
-        deckButton.setOnClickListener(v -> chooseDecks());
+        deckButton.setOnClickListener(v -> connectAnki(true));
         minutes = findViewById(R.id.minutes);
         goal = findViewById(R.id.goal);
         status = findViewById(R.id.status);
@@ -139,7 +153,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             plan.now();
             if (Access.privileged(this) && !ReviewController.hasAccessibilityWindow()) startActivity(ScheduledReviewActivity.intent(this));
         });
-        ankiAccess.setOnClickListener(v -> connectAnki());
+        ankiAccess.setOnClickListener(v -> connectAnki(false));
         overlayAccess.setOnClickListener(v -> chooseWindow());
         updateDeckLabel();
         showPage(saved != null && saved.getBoolean("about_open", saved.getInt("page") == 2) ? ABOUT : HOME);
@@ -267,6 +281,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         out.putBoolean("about_open", pages.getDisplayedChild() == ABOUT);
         out.putBoolean("menu_open", drawer.isOpen());
         out.putBoolean("window_dialog", windowDialog != null && windowDialog.isShowing());
+        out.putBoolean("pick_when_ready", pickWhenReady);
         out.putLongArray("decks", selected.stream().mapToLong(Long::longValue).toArray());
     }
 
@@ -310,31 +325,37 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private void reload() {
         int request = ++loadNumber;
-        loaded = false;
         boolean installed = AnkiDroid.installed(this);
-        boolean permitted = installed && AnkiDroid.hasPermission(this);
-        setDeckSummary(getText(permitted ? R.string.deck_loading : installed ? R.string.deck_authorize : R.string.deck_install));
-        render();
-        if (!permitted) {
+        if (!installed || !AnkiDroid.hasPermission(this)) {
+            deckState = installed ? DeckState.AUTHORIZE : DeckState.INSTALL;
             setDecks(Collections.emptyList());
+            render();
             return;
         }
+        deckState = DeckState.LOADING;
+        updateDeckLabel();
+        render();
         AnkiDroid.IO.execute(() -> {
             try {
                 List<AnkiDroid.Deck> decks = anki.decks();
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != loadNumber) return;
+                    deckState = decks.isEmpty() ? DeckState.EMPTY : DeckState.READY;
                     setDecks(decks);
-                    loaded = !decks.isEmpty();
-                    setDeckSummary(getString(R.string.deck_access_ready, decks.size()));
                     render();
+                    if (resumed && pickWhenReady) {
+                        pickWhenReady = false;
+                        if (deckState == DeckState.READY && !plan.enabled()) chooseDecks();
+                    }
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || request != loadNumber) return;
+                    deckState = DeckState.RETRY;
                     setDecks(Collections.emptyList());
-                    setDeckSummary(getText(R.string.deck_retry));
-                    if (drawer.isOpen()) Toast.makeText(this, AnkiDroid.explain(e), Toast.LENGTH_LONG).show();
+                    if (resumed && (drawer.isOpen() || pickWhenReady))
+                        Toast.makeText(this, AnkiDroid.explain(e), Toast.LENGTH_LONG).show();
+                    pickWhenReady = false;
                     render();
                 });
             }
@@ -358,6 +379,19 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     }
 
     private void updateDeckLabel() {
+        CharSequence summary = switch (deckState) {
+            case INSTALL -> getText(R.string.deck_install);
+            case AUTHORIZE -> getText(R.string.deck_authorize);
+            case LOADING -> getText(R.string.deck_loading);
+            case RETRY -> getText(R.string.deck_retry);
+            case EMPTY -> getText(R.string.deck_empty);
+            case READY -> getString(R.string.deck_access_ready, available.size());
+        };
+        setDeckSummary(summary);
+        if (deckState != DeckState.READY) {
+            deckButton.setText(summary);
+            return;
+        }
         List<String> names = new ArrayList<>();
         for (AnkiDroid.Deck deck : available) if (selected.contains(deck.id())) names.add(deck.name());
         deckButton.setText(names.isEmpty() ? getString(R.string.select_decks) : TextUtils.join("、", names));
@@ -423,6 +457,33 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         };
         setDrawerState(mediaFolder, source);
         boolean active = plan.enabled();
+        updatePlanStatus(active, windowMode);
+        toggle.setText(active ? R.string.pause : R.string.enable);
+        boolean loaded = deckState == DeckState.READY;
+        toggle.setEnabled(active || (loaded && accessible && !selected.isEmpty()));
+        planEditHint.setVisibility(active ? View.VISIBLE : View.GONE);
+        now.setVisibility(active ? View.VISIBLE : View.GONE);
+        now.setEnabled(active && accessible && loaded);
+        deckButton.setEnabled(deckState != DeckState.LOADING && !(active && loaded));
+        for (int i = 0; i < mode.getChildCount(); i++) mode.getChildAt(i).setEnabled(!active);
+        findViewById(R.id.interval_field).setEnabled(!active);
+        findViewById(R.id.count_field).setEnabled(!active);
+    }
+
+    private void updatePlanStatus(boolean active, Access.WindowMode windowMode) {
+        boolean needsDeck = !active && deckState == DeckState.AUTHORIZE;
+        boolean windowUnavailable = !active && !accessible;
+        boolean checkingWindow = windowUnavailable && checkingAccess && windowMode != Access.WindowMode.ACCESSIBILITY;
+        boolean needsWindow = windowUnavailable && !checkingWindow;
+        grantDeckAccess.setVisibility(needsDeck ? View.VISIBLE : View.GONE);
+        grantWindowAccess.setVisibility(needsWindow ? View.VISIBLE : View.GONE);
+        if (needsWindow) {
+            grantWindowAccess.setText(switch (windowMode) {
+                case AUTO -> R.string.setup_window_access;
+                case ACCESSIBILITY -> R.string.enable_review_service;
+                case ROOT -> R.string.grant_window_root;
+            });
+        }
         String text = plan.status();
         if (active) {
             String time = DateFormat.getTimeFormat(this).format(new Date(plan.due()));
@@ -430,23 +491,18 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                     ? "本轮复习中" : "下次复习 " + time;
             if (plan.done() > 0) next += " · 已答 " + plan.done() + " / " + plan.roundTarget();
             text = text.isEmpty() ? next : next + "\n" + text;
+        } else if (needsDeck || needsWindow || checkingWindow) {
+            String notice = getString(needsDeck || needsWindow ? R.string.plan_needs_permissions : R.string.checking_window_access);
+            text = text.isEmpty() ? notice : notice + "\n" + text;
         } else if (text.isEmpty()) {
             text = "计划尚未开启";
         }
+        findViewById(R.id.plan_status_card).setActivated(active);
         status.setText(text);
-        toggle.setText(active ? R.string.pause : R.string.enable);
-        toggle.setEnabled(active || (loaded && accessible && !selected.isEmpty()));
-        homeHint.setVisibility(!active && !toggle.isEnabled() && !checkingAccess ? View.VISIBLE : View.GONE);
-        planEditHint.setVisibility(active ? View.VISIBLE : View.GONE);
-        now.setVisibility(active ? View.VISIBLE : View.GONE);
-        now.setEnabled(active && accessible && loaded);
-        deckButton.setEnabled(!active && loaded);
-        for (int i = 0; i < mode.getChildCount(); i++) mode.getChildAt(i).setEnabled(!active);
-        findViewById(R.id.interval_field).setEnabled(!active);
-        findViewById(R.id.count_field).setEnabled(!active);
     }
 
-    private void connectAnki() {
+    private void connectAnki(boolean fromHome) {
+        if (requestingPermission) return;
         if (!AnkiDroid.installed(this)) {
             Intent download = new Intent(Intent.ACTION_VIEW, Uri.parse("https://ankidroid.org/"));
             try { startActivity(download); }
@@ -454,19 +510,42 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 Toast.makeText(this, "请先安装 AnkiDroid。", Toast.LENGTH_LONG).show();
             }
         } else if (AnkiDroid.hasPermission(this)) {
-            reload();
-        } else if (getPreferences(MODE_PRIVATE).getBoolean("requested", false)
-                && !shouldShowRequestPermissionRationale(AnkiDroid.PERMISSION)) {
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            if (fromHome && deckState == DeckState.READY && !plan.enabled()) chooseDecks();
+            else {
+                pickWhenReady = fromHome;
+                reload();
+            }
         } else {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("requested", true).apply();
-            requestPermissions(new String[]{AnkiDroid.PERMISSION}, 1);
+            pickWhenReady = fromHome;
+            requestingPermission = true;
+            requestPermissions(new String[]{AnkiDroid.PERMISSION}, REQUEST_ANKI);
         }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request == 1) reload();
+        if (request != REQUEST_ANKI) return;
+        requestingPermission = false;
+        boolean fromHome = pickWhenReady;
+        if (!AnkiDroid.hasPermission(this)) {
+            pickWhenReady = false;
+            if (results.length > 0) {
+                if (shouldShowRequestPermissionRationale(AnkiDroid.PERMISSION)) {
+                    Toast.makeText(this, R.string.deck_permission_retry, Toast.LENGTH_LONG).show();
+                } else {
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle(R.string.deck_permission_title)
+                            .setMessage(R.string.deck_permission_settings)
+                            .setPositiveButton(R.string.open_settings, (d, w) -> {
+                                pickWhenReady = fromHome;
+                                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:" + getPackageName())));
+                            })
+                            .setNegativeButton(android.R.string.cancel, null).show();
+                }
+            }
+        }
+        reload();
     }
 
     private void toggle() {
@@ -477,7 +556,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         }
         int interval = number(minutes, 1440);
         int count = number(goal, 100);
-        if (interval > 0 && count > 0 && !selected.isEmpty() && accessible && loaded) {
+        if (interval > 0 && count > 0 && !selected.isEmpty() && accessible && deckState == DeckState.READY) {
             plan.start(new ArrayList<>(selected), mode.getCheckedButtonId() == R.id.random_decks, interval, count);
             EnhancedReviewService.sync(this);
         }

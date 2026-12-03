@@ -1,0 +1,7 @@
+<resources>
+    <style name="PlanDeckButton" parent="Widget.Material3.Button.TonalButton.Icon">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="iconTint">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="PlanActionButton" parent="Widget.Material3.Button" />
+</resources>

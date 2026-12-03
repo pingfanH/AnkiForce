@@ -8,13 +8,20 @@
         <ScrollView android:id="@+id/home_page" android:layout_width="match_parent" android:layout_height="match_parent">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
                 android:paddingHorizontal="16dp" android:paddingTop="8dp" android:paddingBottom="24dp" android:focusableInTouchMode="true">
-                <com.google.android.material.card.MaterialCardView style="@style/PlanCard" app:strokeWidth="0dp"
-                    app:cardBackgroundColor="?attr/colorPrimaryContainer">
-                    <com.google.android.material.textview.MaterialTextView android:id="@+id/status"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="18dp"
-                        android:gravity="center_vertical" android:drawableStart="@drawable/ic_schedule" android:drawablePadding="12dp"
-                        android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
-                        android:textColor="?attr/colorOnPrimaryContainer" android:accessibilityLiveRegion="polite" />
+                <com.google.android.material.card.MaterialCardView android:id="@+id/plan_status_card" style="@style/PlanCard" app:strokeWidth="0dp"
+                    app:cardBackgroundColor="@color/plan_status_background">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:padding="12dp" android:duplicateParentState="true">
+                        <com.google.android.material.textview.MaterialTextView android:id="@+id/status"
+                            android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="6dp"
+                            android:gravity="center_vertical" android:drawableStart="@drawable/ic_schedule" android:drawablePadding="12dp"
+                            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                            android:duplicateParentState="true" android:drawableTint="@color/plan_status_content" android:textColor="@color/plan_status_content" android:accessibilityLiveRegion="polite" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/grant_deck_access"
+                            style="@style/PlanPermissionAction" android:text="@string/grant_deck_access" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/grant_window_access"
+                            style="@style/PlanPermissionAction" />
+                    </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
                 <com.google.android.material.card.MaterialCardView style="@style/PlanCard" android:layout_marginTop="12dp">
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
@@ -23,9 +30,8 @@
                             android:textAppearance="@style/TextAppearance.Material3.TitleLarge" android:text="@string/plan" />
                         <TextView style="@style/PlanLabel" android:text="@string/deck" android:labelFor="@id/decks" android:layout_marginTop="16dp" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/decks"
-                            style="@style/Widget.Material3.Button.TonalButton.Icon" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            style="@style/PlanDeckButton" android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:gravity="start|center_vertical" android:textAlignment="viewStart" android:singleLine="false"
-                            android:textColor="?attr/colorOnSurface" app:iconTint="?attr/colorOnSurfaceVariant"
                             app:icon="@drawable/ic_deck" app:iconSize="20dp" app:iconGravity="start" app:cornerRadius="12dp" />
                         <TextView style="@style/PlanLabel" android:text="@string/deck_order" android:layout_marginTop="12dp" />
                         <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/mode"
@@ -52,8 +58,7 @@
                         </LinearLayout>
                         <TextView style="@style/PlanHint" android:text="@string/consent" />
                         <TextView android:id="@+id/plan_edit_hint" style="@style/PlanHint" android:text="@string/pause_to_edit" android:visibility="gone" />
-                        <TextView android:id="@+id/home_hint" style="@style/PlanHint" android:text="@string/setup_in_options" android:visibility="gone" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/toggle"
+                        <com.google.android.material.button.MaterialButton android:id="@+id/toggle" style="@style/PlanActionButton"
                             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/review_now" style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/review_now" />

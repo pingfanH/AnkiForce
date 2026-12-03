@@ -9,4 +9,8 @@
     <color name="home_on_primary">#073C2A</color>
     <color name="home_outline">#849E8C</color>
     <color name="home_track">#365A48</color>
+    <color name="plan_emphasis">@color/home_status</color>
+    <color name="on_plan_emphasis">@color/home_ink</color>
+    <color name="plan_idle_surface">@color/plan_emphasis</color>
+    <color name="on_plan_idle_surface">@color/on_plan_emphasis</color>
 </resources>
