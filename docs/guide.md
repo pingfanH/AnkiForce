@@ -2,9 +2,7 @@
 
 [返回项目首页](../README.md)
 
-## 安装与迁移
-
-从 1.19 起，包名为 `ankiforce.pingfanh.top`。从 1.18 或更早版本迁移时，Android 会单独安装新版。先在旧版暂停复习计划，再在新版配置计划、授权和 LSPosed 作用域。牌组和学习记录保存在 AnkiDroid 中。
+## 安装权限
 
 如果 Android 为手动安装的 APK 显示「受限制的设置」，可在系统的「应用 → Anki 强制背词 → 更多」中选择「允许受限制的设置」，然后返回无障碍设置。[Android 官方说明](https://support.google.com/android/answer/12623953?hl=zh-Hans)
 

@@ -6,7 +6,7 @@
 
 在其他应用上方定时弹出 AnkiDroid 单词卡，沿用原卡模板和语音，评分写回 AnkiDroid。
 
-**[下载 APK][apk]** · [版本记录][releases] · [使用指南][guide] · [反馈问题][issues]
+**[下载 APK][apk]** · [使用指南][guide] · [反馈问题][issues]
 
 </div>
 
@@ -37,13 +37,6 @@
 </details>
 
 <details>
-<summary>从 1.18 或更早版本迁移</summary>
-
-新版包名为 `ankiforce.pingfanh.top`，Android 会单独安装。先暂停旧版计划，再在新版授权并选择牌组。已有学习记录保存在 AnkiDroid 中。
-
-</details>
-
-<details>
 <summary>从源码构建</summary>
 
 准备 JDK 17、Android SDK Platform 35 和 Build Tools 35.0.0，在项目根目录运行以下命令。
@@ -57,6 +50,5 @@
 </details>
 
 [apk]: https://github.com/pingfanH/AnkiForce/releases/latest/download/AnkiForce.apk
-[releases]: https://github.com/pingfanH/AnkiForce/releases
 [guide]: docs/guide.md
 [issues]: https://github.com/pingfanH/AnkiForce/issues
