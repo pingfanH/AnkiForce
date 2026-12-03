@@ -1,71 +1,62 @@
-# Anki 强制背词
+<div align="center">
 
-这是配合安卓 AnkiDroid 使用的背词应用。到时间后，当前应用上方会弹出所选牌组的一张卡。点「显示答案」，再选「忘记」「困难」「良好」或「简单」。AnkiDroid 保存评分、安排下次复习，本轮达到题量后弹窗自动收起。
+<img src="./docs/logo.svg" width="96" height="96" alt="AnkiForce 图标">
 
-## 安装与使用
+# AnkiForce
 
-1. 在 Android 8 或更新版本上安装标准版 AnkiDroid，打开一次，并创建或导入自己的单词牌组。建议使用 AnkiDroid 2.25.3 或更新版本。
-2. 安装本项目的 [AnkiForce APK](https://github.com/pingfanH/AnkiForce/releases/latest/download/AnkiForce.apk)，打开「Anki 强制背词」。
-3. 缺少权限时，首页顶部会列出「授权访问 AnkiDroid 牌组」或背词弹窗的设置入口。点对应按钮完成授权。也可向右滑或点左上角三横按钮，在「更多 → 牌组」中授权或刷新牌组数量。
-4. 从首页授权后即可勾选一个或多个牌组。以后可点「单词牌组」下的按钮重新选择。选好出卡方式、复习间隔和每轮答题次数后，点「开启计划」。点「立即复习」可以马上试一轮。要修改正在运行的计划，先点「暂停计划」。
+在其他应用上方定时弹出 AnkiDroid 单词卡，沿用原卡模板和语音，评分写回 AnkiDroid。
 
-默认每 **30 分钟**复习 **5 次**。每次由 AnkiDroid 确认的评分计一次，翻面不计数。可设置 1 至 1440 分钟和每轮 1 至 100 次。牌组中能学的卡少于目标时，这一轮会提前结束。下一轮从本轮结束时开始计时。
+**[下载 APK][apk]** · [版本记录][releases] · [使用指南][guide] · [反馈问题][issues]
 
-从 1.19 起，包名为 `ankiforce.pingfanh.top`。从 1.18 或更早版本迁移时，Android 会单独安装新版。先在旧版暂停复习计划，再在新版配置计划、授权和 LSPosed 作用域。牌组和学习记录保存在 AnkiDroid 中。
+</div>
 
-如果 Android 为手动安装的 APK 显示「受限制的设置」，可在系统的「应用 → Anki 强制背词 → 更多」中选择「允许受限制的设置」，然后返回无障碍设置。[Android 官方说明](https://support.google.com/android/answer/12623953?hl=zh-Hans)
+## 快速开始
 
-## LSPosed、Root 与弹窗
+1. 在 **Android 8 或更高版本**上安装 AnkiDroid，打开并导入牌组。建议使用 AnkiDroid 2.25.3 或更新版本。
+2. 安装 AnkiForce，按首页顶部的提示授权访问牌组并设置背词弹窗。
+3. 勾选牌组，设置复习间隔和题量，点 **开启计划**。默认每 30 分钟答 5 次，点 **立即复习** 可以试一轮。
 
-窗口和媒体分别保存所选方式。例如，可以用无障碍显示复习窗口，用 LSPosed 读取牌组录音。「自动选择」沿用原有优先顺序。升级时原有手动媒体目录继续生效。
+## 复习体验
 
-- **使用 LSPosed**。这个 APK 本身就是模块。点「媒体文件夹 → 管理 LSPosed」，或从手机上的管理器入口打开。在管理器中启用「Anki 强制背词」，作用域选择 AnkiDroid，再重新打开两个应用。本版本声明了「Anki 强制背词」和 AnkiDroid 两个推荐包。LSPosed 1.9.2 保存传统模块作用域时会自动包含模块自身，管理器列表只需勾选 AnkiDroid。在「媒体文件夹」里选择「LSPosed」可验证模块并使用它读取媒体。AnkiForce 自身作用域用于识别模块和启用计划，AnkiDroid 作用域用于读取当前集合的媒体目录。到点直接显示原答题窗口。仅使用模块时，系统可能限制从其他应用拉起页面。要在任意普通应用上方强制弹卡，在「背词窗口」中选「无障碍」并启用「Anki 背词弹窗」，或给背词应用授权 Root。在背词应用或 AnkiDroid 内可直接进入待复习的一轮。
-- **使用 Root**。每次冷启动进入首页时，AnkiForce 会以自己的身份向超级用户管理器请求或验证 Root。允许后，「背词窗口」内的 Root 选项显示「已获取」，点「媒体文件夹」可以查看路径，计划到点后会通过已授权的 Root 打开背词应用自己的复习页面。可在「背词窗口」选择 Root，再次请求授权。管理器按应用控制授权时，请在其中允许 Anki 强制背词。
-- **重启 AnkiDroid**。获取 Root 后，「背词窗口」的方式选择框会显示「重启 AnkiDroid」。点它即可重新打开本用户的 AnkiDroid，让新启用的模块在新进程中加载。返回背词首页会重新检测模块。
-- **使用无障碍**。点「背词窗口 → 无障碍」，在系统设置里开启「Anki 背词弹窗」，然后返回。媒体可以通过文件选择器连接。
-- Root 或 LSPosed 计划运行期间使用可恢复的前台服务计时，系统常驻通知用于查看或暂停计划，另设系统闹钟用于普通进程回收后的恢复。重启手机或覆盖升级后会恢复已开启的计划，点「暂停计划」会取消定时。锁屏期间等待解锁。已手动选过媒体目录的用户可以点「媒体文件夹 → 自动选择」切换。手动导入的同名媒体始终优先。
+- **多牌组**　每轮覆盖有卡可学的所选牌组，按顺序或随机排列，逐组复习。
+- **原卡与语音**　保留模板、图片和字体，点卡片里的 ▶ 即可重播录音。
+- **回看与稍后复习**　点「上一张」可回看正反面。点「稍后 5 分钟」可保留本轮进度。
 
-## 多牌组与卡面
+## 配置与构建
 
-- **按顺序逐组学**在每轮开始时给每个有可学卡片的所选牌组分配题量，再按列表顺序连续复习各组。例如三组都充足、每轮 5 张时，每轮依次学 A 组 2 张、B 组 2 张、C 组 1 张。某组卡片较少时，其他组分担剩余题量。如果有卡的组数超过设定题量，每组排 1 张。**随机顺序逐组学**每轮随机排列一次牌组。稍后复习会接着本轮进度，新一轮会重新分配。
-- 父牌组包含它的子牌组，同时勾选父子时按父牌组取卡。弹窗标题显示卡片实际所在的牌组，以及 AnkiDroid 中的笔记类型名和卡片模板名。
-- 正反面沿用原模板的 HTML 和 CSS。翻面时显示完整的原卡背面，模板可以自行决定是否重复正面。
-- 在同一计划内成功评分后，下次弹窗可点「上一张」回看最近答过的卡。可翻面和播放原声，点「返回当前卡」会回到刚才的正面或答案。回看不会写入评分或增加进度。
-- 卡片里的 ▶ 在弹窗内重播。带 `[sound:文件名]` 的卡会播放牌组原录音，并遵循牌组的自动播放设置。图片、字体也从 AnkiDroid 的 `collection.media` 读取。如果未自动识别，点弹窗里的「连接 Anki 媒体文件夹」，选中这个目录并授权。选好后会回到当前卡面，重试刚才的录音。
-- 侧栏和复习弹窗都能打开媒体选择器。「选择文件夹」会列出支持选目录的应用，获得长期读取授权后会直接使用原目录。如果文件管理器只提供临时目录授权，可确认导入一份副本。「导入媒体文件…」可用文件管理器多选录音、图片和字体。导入的文件保存在背词应用内，按原文件名匹配，优先于已连接目录中的同名文件。再次导入同名文件即可更新。可选位置取决于所用文件管理器能够授予的读取权限。
-- 带 `{{tts en_US:Word}}` 等朗读标记的模板使用手机的文字转语音引擎。弹窗按模板指定的语言和语速朗读，优先使用手机上已有的指定声音。缺少语音包时，卡面会提示所需语言。
-- 点「选择文件夹」可以直接点选 MT 管理器或其他已安装的文件管理器。能返回目录路径时，在背词应用里确认即可。遇到只提供文件选择的管理器，可以在其中复制目标文件夹的绝对路径，再返回粘贴。
-- 已 Root 的手机可在「选择文件夹 → 指定目录路径（可用 Root）」填写实际媒体目录，包括其他 `Android/data` 或 `/data/user/0` 下的媒体目录。勾选「使用 Root 只读访问此目录」，可以点「浏览目录」逐层进入子目录，再点「使用当前目录」，也可以直接点「连接」。首次使用时在手机的超级用户管理器里授权。应用按卡片所需文件名读取所选目录中的普通文件。可直接读取的目录也能使用普通权限连接。
-- 手动点「原卡复习」可进入 AnkiDroid 原生复习器，使用模板的 AnkiDroid 专属交互。给当前卡评分后会自动回到本轮，评分计一次。在原卡里直接返回会把本轮推迟 5 分钟。
+<details>
+<summary>弹窗权限和媒体文件夹</summary>
 
-## 弹窗行为
+| 入口 | 用途 |
+| --- | --- |
+| 更多 → 背词窗口 | 选择无障碍或已授权的 Root，在其他应用上方弹卡。仅使用 LSPosed 时，跨应用弹窗受系统限制。 |
+| 更多 → 媒体文件夹 | 选择 AnkiDroid 的 `collection.media`、导入媒体文件，或通过 LSPosed、Root 自动查找。 |
 
-- 弹窗出现时会向正在播放的媒体发送暂停指令，并申请临时音频焦点。连续答题期间保持焦点，弹窗收起时释放。收起后的播放状态由播放器决定。
-- 锁屏时等待解锁。错过多个间隔时只开始一轮。选「稍后 5 分钟」会保存本轮进度。在主界面点「暂停计划」可以停止弹窗并修改设置。
-- 无障碍服务用于显示跨应用窗口。服务没有订阅其他应用的界面事件，也不读取屏幕内容。应用通过本机的 AnkiDroid 接口取卡和评分，安装包没有申请网络权限。
-- 如果牌组列表为空，请先打开 AnkiDroid 完成首次设置，在其设置中确认 AnkiDroid API 已启用，然后返回背词应用点「刷新牌组」。
+使用 LSPosed 时，在管理器中启用 AnkiForce、勾选 AnkiDroid 作用域，并重新打开两个应用。[详细设置][guide]
 
-## 从源码构建
+</details>
 
-使用 JDK 17、Android SDK Platform 35 和 Build Tools 35.0.0，在项目目录运行以下命令。
+<details>
+<summary>从 1.18 或更早版本迁移</summary>
 
-```sh
-./gradlew assembleDebug
-```
+新版包名为 `ankiforce.pingfanh.top`，Android 会单独安装。先暂停旧版计划，再在新版授权并选择牌组。已有学习记录保存在 AnkiDroid 中。
 
-调试安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。项目使用 AnkiDroid 公开的牌组、调度与卡片接口。[AnkiDroid 接口定义](https://github.com/ankidroid/Anki-Android/blob/v2.25.3/api/src/main/java/com/ichi2/anki/FlashCardsContract.kt)
+</details>
 
-LSPosed 入口使用本地的 Xposed API 82 编译。设备运行模块时由框架提供 API。编译依赖的许可证位于 `app/libs/xposed/LICENSE.txt`。[Xposed API 82](https://api.xposed.info/de/robv/android/xposed/api/82/)
+<details>
+<summary>从源码构建</summary>
 
-本工作区使用独立的调试密钥，可运行 `ANDROID_USER_HOME="$PWD/.gradle/android-user-home" ./gradlew assembleDebug` 复现调试构建。
-
-如需覆盖更新本次安装包，保留工作区的私有 `.signing/` 目录，在提高 `versionCode` 后使用相同密钥签名。该目录已加入 Git 忽略列表。
+准备 JDK 17、Android SDK Platform 35 和 Build Tools 35.0.0，在项目根目录运行以下命令。
 
 ```sh
-./gradlew assembleRelease
-mkdir -p dist
-"$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-  --ks .signing/anki-force.p12 --ks-key-alias anki-force \
-  --ks-pass file:.signing/password --v4-signing-enabled false \
-  --out dist/AnkiForce.apk app/build/outputs/apk/release/app-release-unsigned.apk
+./gradlew :app:assembleDebug
 ```
+
+调试安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。[发布构建与签名](docs/guide.md#从源码构建)
+
+</details>
+
+[apk]: https://github.com/pingfanH/AnkiForce/releases/latest/download/AnkiForce.apk
+[releases]: https://github.com/pingfanH/AnkiForce/releases
+[guide]: docs/guide.md
+[issues]: https://github.com/pingfanH/AnkiForce/issues
