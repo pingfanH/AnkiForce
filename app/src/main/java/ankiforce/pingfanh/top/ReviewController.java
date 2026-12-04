@@ -35,9 +35,10 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     private ReviewAudio audio;
     private static long nativeStartupUntil;
     private static ReviewController accessibility, enhanced, activity, active;
-    private static boolean pickingMedia;
+    private static MediaPick mediaPick;
     private final boolean enhancedWindow;
-    private boolean connected, busy, entryRequested;
+    private boolean connected, busy;
+    private long entryDeadline;
     private PendingIntent hostEntry;
     private int generation;
 
@@ -62,12 +63,15 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
 
     static void route() {
         ReviewController next = null;
-        if (activity != null && Access.privileged(activity)) next = activity;
+        if (activity != null && ((ScheduledReviewActivity) activity.getBaseContext()).canHostReview()) next = activity;
         else if (hasAccessibilityWindow()) next = accessibility;
         else if (enhanced != null && Access.privileged(enhanced)) next = enhanced;
         if (activity != null && next != activity) activity.finishActivityHost();
         if (active == next) return;
-        if (active != null) active.disconnect();
+        if (active != null) {
+            if (next == null && active.getBaseContext() instanceof ReviewService) active.interrupt();
+            active.disconnect();
+        }
         active = next;
         if (next != null) next.connect();
     }
@@ -92,12 +96,18 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     }
 
     void leavingActivity() {
-        if (connected && popup != null && !busy && !pickingMedia && plan.pending() == null
-                && plan.enabled() && plan.due() <= System.currentTimeMillis() && unlocked()) plan.snooze();
+        if (connected && mediaPick == null && unlocked()) retryDueRound("上次复习窗口已中断");
     }
 
     void interrupt() {
-        if (popup != null && !busy) plan.snooze();
+        if (popup != null && mediaPick == null && unlocked()) retryDueRound("上次复习窗口已中断");
+    }
+
+    private void retryDueRound(String reason) {
+        if (plan.enabled() && plan.due() <= System.currentTimeMillis() && plan.pending() == null) {
+            plan.snooze(reason);
+        }
+        wake();
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
@@ -118,7 +128,8 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     }
 
     private void tick() {
-        if (!connected || !plan.enabled() || !unlocked()) {
+        if (mediaPick != null && !mediaPick.run.equals(plan.run())) mediaPick.clear();
+        if (!connected || !plan.enabled()) {
             hide();
             finishActivityHost();
             return;
@@ -130,7 +141,31 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
             main.postDelayed(timer, delay);
             return;
         }
-        if (busy || pickingMedia || popup != null || entryRequested) return;
+        if (!unlocked()) {
+            hide();
+            finishActivityHost();
+            // Keyguard may still be locked when the unlock broadcast reaches this process.
+            // Handler timeouts use uptime and do not wake a sleeping device.
+            if (!(getBaseContext() instanceof Activity)) main.postDelayed(timer, 5_000);
+            return;
+        }
+        if (busy || mediaPick != null) return;
+        if (popup != null) {
+            if (popup.interrupted()) {
+                hide();
+                retryDueRound("上次复习窗口已中断");
+            } else main.postDelayed(timer, 5_000);
+            return;
+        }
+        if (entryDeadline != 0) {
+            long wait = entryDeadline - SystemClock.elapsedRealtime();
+            if (wait > 0) main.postDelayed(timer, wait);
+            else {
+                cancelEntry();
+                retryDueRound("上次复习窗口未打开");
+            }
+            return;
+        }
         if (!AnkiDroid.hasPermission(this)) {
             fail("访问 AnkiDroid 的权限已关闭，请重新授权。");
             return;
@@ -178,6 +213,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         popup = new ReviewPopup(visual, type, plan, card, media, previous == null ? null : () -> anki.previous(previous),
                 ease -> grade(card, ease, popup.answerMillis()),
                 plan::snooze, () -> openDeck(card), this::chooseMedia);
+        popup.setOnDismissListener(dialog -> { if (dialog == popup) wake(); });
         try {
             popup.show();
             audio.enter();
@@ -195,15 +231,24 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         return accessibility != null && Access.windowMode(accessibility) != Access.WindowMode.ROOT;
     }
 
+    static boolean hasReviewHost() {
+        return active != null || mediaPick != null;
+    }
+
+    static void wakeConnected() {
+        if (active != null) active.wake();
+    }
+
     static void homeVisible(Activity home) {
-        if (active != null && active == enhanced && active.entryRequested && active.plan.enabled()
+        wakeConnected();
+        if (active != null && active == enhanced && active.entryDeadline != 0 && active.plan.enabled()
                 && active.plan.due() <= System.currentTimeMillis() && active.unlocked()) {
             home.startActivity(ScheduledReviewActivity.intent(home));
         }
     }
 
     private void requestEntry() {
-        entryRequested = true;
+        entryDeadline = SystemClock.elapsedRealtime() + 30_000;
         if (Access.root(this)) {
             Access.IO.execute(() -> {
                 try { RootMedia.openReview(getCacheDir()); } catch (java.io.IOException ignored) { }
@@ -218,42 +263,79 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     }
 
     private void cancelEntry() {
-        entryRequested = false;
+        entryDeadline = 0;
         if (hostEntry != null) {
             hostEntry.cancel();
             hostEntry = null;
         }
     }
 
-    private void chooseMedia() {
-        if (busy || pickingMedia || popup == null) return;
-        ReviewPopup target = popup;
-        String run = plan.run();
-        ResultReceiver receiver = new ResultReceiver(main) {
-            @Override protected void onReceiveResult(int resultCode, Bundle data) {
-                pickingMedia = false;
-                if (active != null) active.wake();
-                if (!connected) return;
-                if (popup == target && plan.enabled() && run.equals(plan.run()) && unlocked()
-                        && plan.due() <= System.currentTimeMillis()) {
+    private final class MediaPick extends ResultReceiver implements Runnable {
+        final ReviewPopup target = popup;
+        final String run = plan.run();
+
+        MediaPick() { super(main); }
+
+        void clear() {
+            main.removeCallbacks(this);
+            mediaPick = null;
+        }
+
+        @Override public void run() {
+            if (mediaPick != this) return;
+            clear();
+            if (run.equals(plan.run())) retryDueRound("上次选择媒体目录未返回");
+            wakeConnected();
+        }
+
+        @Override protected void onReceiveResult(int resultCode, Bundle data) {
+            if (mediaPick != this) return;
+            main.removeCallbacks(this);
+            if (resultCode == MediaFolderActivity.VISIBLE) return;
+            if (resultCode == MediaFolderActivity.AWAY) {
+                main.postDelayed(this, 5 * Plan.MINUTE);
+                return;
+            }
+            clear();
+            wakeConnected();
+            if (!connected || popup != target) return;
+            if (run.equals(plan.run()) && unlocked() && plan.due() <= System.currentTimeMillis()) {
+                try {
                     target.show();
                     audio.enter();
                     if (resultCode == Activity.RESULT_OK) target.mediaChanged();
-                } else if (popup == target) hide();
-                wake();
-            }
-        };
-        pickingMedia = true;
+                } catch (WindowManager.BadTokenException | SecurityException e) {
+                    hide();
+                    retryDueRound("上次复习窗口已中断");
+                }
+            } else hide();
+        }
+    }
+
+    private void chooseMedia() {
+        if (busy || mediaPick != null || popup == null) return;
+        MediaPick receiver = new MediaPick();
+        mediaPick = receiver;
+        main.postDelayed(receiver, 30_000);
         try {
             startActivity(new Intent(this, MediaFolderActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra(MediaFolderActivity.RESULT, receiver));
-            target.interruptAudio();
-            target.hide();
+            popup.interruptAudio();
+            popup.hide();
             audio.leave();
+            wake();
         } catch (android.content.ActivityNotFoundException | SecurityException e) {
             receiver.send(Activity.RESULT_CANCELED, null);
             toast("无法打开系统文件选择器");
         }
+    }
+
+    static void reviewFromHome(Activity home) {
+        if (mediaPick != null) {
+            mediaPick.clear();
+            if (active != null) active.hide();
+        }
+        home.startActivity(ScheduledReviewActivity.fromHome(home));
     }
 
     private void grade(AnkiDroid.Card card, int ease, long millis) {

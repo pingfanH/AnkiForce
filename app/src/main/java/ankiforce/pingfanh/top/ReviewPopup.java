@@ -28,6 +28,8 @@ final class ReviewPopup extends Dialog {
     private AnkiDroid.Card previous;
     private final ReviewNavigation navigation = new ReviewNavigation(SystemClock.elapsedRealtime());
     private boolean saving;
+    private long focusLostAt = -1;
+    private long shownAt;
 
     ReviewPopup(Context context, int windowType, Plan plan, AnkiDroid.Card card, MediaFiles media,
                 Supplier<AnkiDroid.Card> readPrevious, IntConsumer grade, Runnable snooze, Runnable openDeck,
@@ -133,9 +135,34 @@ final class ReviewPopup extends Dialog {
         face.show(visible, answer);
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) focusLostAt = -1;
+        else if (focusLostAt < 0) focusLostAt = SystemClock.uptimeMillis();
+    }
+
+    boolean interrupted() {
+        View decor = getWindow().getDecorView();
+        long now = SystemClock.uptimeMillis();
+        return !isShowing() || (now - shownAt >= 5_000 && (!decor.isAttachedToWindow() || !decor.isShown()))
+                || (focusLostAt >= 0 && now - focusLostAt >= 10_000);
+    }
+
+    @Override public void show() {
+        shownAt = SystemClock.uptimeMillis();
+        focusLostAt = shownAt;
+        super.show();
+    }
+
     @Override public void dismiss() {
-        super.dismiss();
-        face.close();
+        try {
+            super.dismiss();
+        } catch (IllegalArgumentException e) {
+            // WindowManager can remove the service window before the Dialog is dismissed.
+            if (getWindow().getDecorView().isAttachedToWindow()) throw e;
+        } finally {
+            face.close();
+        }
     }
 
     void showQuestion() {

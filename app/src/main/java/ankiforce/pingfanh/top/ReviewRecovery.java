@@ -14,7 +14,7 @@ final class ReviewRecovery {
         AlarmManager alarms = c.getSystemService(AlarmManager.class);
         PendingIntent recovery = PendingIntent.getBroadcast(c, 0, new Intent(c, PlanRestartReceiver.class).setAction(RECOVER),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        if (!plan.enabled() || !Access.privileged(c)) {
+        if (!plan.enabled()) {
             alarms.cancel(recovery);
             return;
         }

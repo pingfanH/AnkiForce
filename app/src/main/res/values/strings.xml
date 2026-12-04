@@ -31,6 +31,8 @@
     <string name="interval">间隔（分钟）</string>
     <string name="goal">每轮答题次数</string>
     <string name="review_now">立即复习</string>
+    <string name="review_due">已到复习时间</string>
+    <string name="review_in_app_hint">背词弹窗服务尚未连接，可点「立即复习」打开卡片。</string>
     <string name="show_answer">显示答案</string>
     <string name="previous_card">上一张</string>
     <string name="return_current">返回当前卡</string>

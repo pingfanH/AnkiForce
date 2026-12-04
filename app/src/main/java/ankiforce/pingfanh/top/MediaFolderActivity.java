@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 /** Selects media for both the settings screen and the review overlay. */
 public final class MediaFolderActivity extends Activity {
     static final String RESULT = "ankiforce.pingfanh.top.MEDIA_RESULT";
+    static final int VISIBLE = RESULT_FIRST_USER, AWAY = RESULT_FIRST_USER + 1;
     private static final int FOLDER = 1, FILES = 2;
     private static final int MENU = 0, MANAGERS = 1, PATH = 2, BROWSE = 3;
     private int screen;
@@ -414,10 +415,25 @@ public final class MediaFolderActivity extends Activity {
         }));
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        notifyReview(VISIBLE);
+    }
+
+    @Override protected void onPause() {
+        notifyReview(isFinishing() ? RESULT_CANCELED : AWAY);
+        super.onPause();
+    }
+
     @SuppressWarnings("deprecation")
-    private void finishPicker(int result) {
+    private void notifyReview(int result) {
         ResultReceiver receiver = getIntent().getParcelableExtra(RESULT);
         if (receiver != null) receiver.send(result, null);
+    }
+
+    private void finishPicker(int result) {
+        notifyReview(result);
+        getIntent().removeExtra(RESULT);
         setResult(result);
         finish();
     }

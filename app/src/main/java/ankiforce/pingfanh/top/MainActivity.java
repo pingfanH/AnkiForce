@@ -60,6 +60,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     private DeckState deckState = DeckState.LOADING;
     private boolean accessible, requestingPermission, pickWhenReady;
     private int loadNumber;
+    private final Runnable refreshDueStatus = () -> updatePlanStatus(plan.enabled(), Access.windowMode(this));
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -150,8 +151,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         goal.setText(getString(R.string.number, plan.goal()));
         toggle.setOnClickListener(v -> toggle());
         now.setOnClickListener(v -> {
-            plan.now();
-            if (Access.privileged(this) && !ReviewController.hasAccessibilityWindow()) startActivity(ScheduledReviewActivity.intent(this));
+            if (plan.due() > System.currentTimeMillis()) plan.now();
+            ReviewController.reviewFromHome(this);
         });
         ankiAccess.setOnClickListener(v -> connectAnki(false));
         overlayAccess.setOnClickListener(v -> chooseWindow());
@@ -303,6 +304,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     @Override protected void onPause() {
         resumed = false;
+        status.removeCallbacks(refreshDueStatus);
         plan.prefs.unregisterOnSharedPreferenceChangeListener(this);
         Access.state(this).unregisterOnSharedPreferenceChangeListener(this);
         super.onPause();
@@ -463,7 +465,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         toggle.setEnabled(active || (loaded && accessible && !selected.isEmpty()));
         planEditHint.setVisibility(active ? View.VISIBLE : View.GONE);
         now.setVisibility(active ? View.VISIBLE : View.GONE);
-        now.setEnabled(active && accessible && loaded);
+        now.setEnabled(active && loaded);
         deckButton.setEnabled(deckState != DeckState.LOADING && !(active && loaded));
         for (int i = 0; i < mode.getChildCount(); i++) mode.getChildAt(i).setEnabled(!active);
         findViewById(R.id.interval_field).setEnabled(!active);
@@ -485,10 +487,19 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             });
         }
         String text = plan.status();
+        status.removeCallbacks(refreshDueStatus);
         if (active) {
-            String time = DateFormat.getTimeFormat(this).format(new Date(plan.due()));
-            String next = !accessible ? "等待开启背词弹窗" : plan.due() <= System.currentTimeMillis()
-                    ? "本轮复习中" : "下次复习 " + time;
+            long due = plan.due();
+            long delay = due - System.currentTimeMillis();
+            if (resumed && delay > 0) status.postDelayed(refreshDueStatus, delay);
+            String next;
+            if (delay <= 0) {
+                next = getString(R.string.review_due);
+                if (!ReviewController.hasAccessibilityWindow() && !Access.privileged(this)) {
+                    next += "\n" + getString(R.string.review_in_app_hint);
+                }
+            } else if (!accessible) next = "等待开启背词弹窗";
+            else next = "下次复习 " + DateFormat.getTimeFormat(this).format(new Date(due));
             if (plan.done() > 0) next += " · 已答 " + plan.done() + " / " + plan.roundTarget();
             text = text.isEmpty() ? next : next + "\n" + text;
         } else if (needsDeck || needsWindow || checkingWindow) {

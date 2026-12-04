@@ -8,10 +8,24 @@ import android.os.PowerManager;
 
 /** Hosts a timed review in a normal application window. */
 public final class ScheduledReviewActivity extends Activity {
+    private static final String FROM_HOME = "from_home";
     private final ReviewController review = new ReviewController(this, true);
 
     static Intent intent(Context c) {
         return new Intent(c, ScheduledReviewActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    static Intent fromHome(Context c) {
+        return intent(c).putExtra(FROM_HOME, true);
+    }
+
+    boolean canHostReview() {
+        return getIntent().getBooleanExtra(FROM_HOME, false) || Access.privileged(this);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
     }
 
     static boolean unlocked(Context c) {
@@ -22,7 +36,7 @@ public final class ScheduledReviewActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         Plan plan = new Plan(this);
-        if (!plan.enabled() || plan.due() > System.currentTimeMillis() || !unlocked(this) || !Access.privileged(this)) {
+        if (!plan.enabled() || plan.due() > System.currentTimeMillis() || !unlocked(this) || !canHostReview()) {
             finishAndRemoveTask();
             return;
         }
@@ -31,7 +45,7 @@ public final class ScheduledReviewActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        if (!isFinishing() && !isChangingConfigurations()) review.leavingActivity();
+        if (!isChangingConfigurations()) review.leavingActivity();
         review.detach();
         super.onStop();
     }

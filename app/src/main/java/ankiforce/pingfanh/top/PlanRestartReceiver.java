@@ -14,8 +14,16 @@ public final class PlanRestartReceiver extends BroadcastReceiver {
             context.getSystemService(android.app.NotificationManager.class).deleteNotificationChannel("review_due");
         }
         Plan plan = new Plan(context);
+        if (ReviewRecovery.RECOVER.equals(action) && plan.enabled() && plan.pending() == null
+                && System.currentTimeMillis() - plan.due() >= 5 * Plan.MINUTE
+                && !Access.privileged(context) && !ReviewController.hasReviewHost()
+                && ScheduledReviewActivity.unlocked(context)) {
+            plan.snooze("背词弹窗服务尚未连接");
+            return;
+        }
         ReviewRecovery.schedule(context);
-        if (!plan.enabled() || !Access.privileged(context)) return;
+        if (!plan.enabled()) return;
+        ReviewController.wakeConnected();
         EnhancedReviewService.restore(context);
     }
 }

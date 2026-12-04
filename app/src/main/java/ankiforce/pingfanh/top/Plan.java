@@ -74,8 +74,12 @@ final class Plan {
     }
 
     void snooze() {
+        snooze("本轮已推迟 5 分钟");
+    }
+
+    void snooze(String reason) {
         prefs.edit().putLong(DUE, System.currentTimeMillis() + 5 * MINUTE)
-                .putString("status", "本轮已推迟 5 分钟").apply();
+                .putString("status", reason).apply();
         ReviewRecovery.schedule(app);
     }
 
