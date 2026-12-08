@@ -109,7 +109,7 @@ public final class OverlayEditorActivity extends Activity {
                     decks.sort(java.util.Comparator.comparing(d -> !planned.contains(d.id())));
                     deckNames.clear();
                     for (AnkiDroid.Deck item : decks) deckNames.put(item.id(), item.name());
-                    if (decks.isEmpty()) { message("暂无牌组", this::loadDecks); return; }
+                    if (decks.isEmpty()) { message(getString(R.string.no_decks), this::loadDecks); return; }
                     deck = decks.stream().filter(d -> d.id() == initialDeck).findFirst().orElse(decks.get(0));
                     loadModels();
                 });
@@ -151,7 +151,7 @@ public final class OverlayEditorActivity extends Activity {
         List<AnkiDroid.Deck> available = decks;
         types = Collections.emptyList();
         model = null;
-        message("正在读取笔记类型…", null);
+        message(getString(R.string.loading_note_types), null);
         AnkiDroid.IO.execute(() -> {
             try {
                 List<AnkiDroid.NoteType> loaded = anki.noteTypes(selected, available);
@@ -173,7 +173,7 @@ public final class OverlayEditorActivity extends Activity {
     private boolean stale(int ticket) { return isFinishing() || isDestroyed() || request != ticket; }
 
     private void failed(int ticket, RuntimeException e, Runnable action) {
-        runOnUiThread(() -> { if (!stale(ticket)) message(AnkiDroid.explain(e), action); });
+        runOnUiThread(() -> { if (!stale(ticket)) message(getString(AnkiDroid.explanation(e)), action); });
     }
 
     private void message(String text, Runnable action) {
@@ -181,7 +181,7 @@ public final class OverlayEditorActivity extends Activity {
         status.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         retry.setVisibility(action == null ? View.GONE : View.VISIBLE);
         if (action != null) {
-            retry.setText(waitingForGrant ? "点按授权" : "重试");
+            retry.setText(waitingForGrant ? getString(R.string.tap_to_grant) : getString(R.string.retry));
             retry.setOnClickListener(v -> action.run());
         }
         deckButton.setVisibility(deck == null ? View.GONE : View.VISIBLE);
@@ -209,20 +209,20 @@ public final class OverlayEditorActivity extends Activity {
         Set<String> fields = config.selected(deck.id(), model.id(), answer);
         if (fields.isEmpty()) return getString(R.string.overlay_auto);
         List<String> names = model.fields().stream().filter(fields::contains).collect(Collectors.toList());
-        for (String name : fields) if (!model.fields().contains(name)) names.add(name + "（字段已移除）");
+        for (String name : fields) if (!model.fields().contains(name)) names.add(getString(R.string.field_removed, name));
         return String.join("、", names);
     }
 
     private CharSequence deckLabel(AnkiDroid.Deck deck, String name) {
         if (!planned.contains(deck.id())) return name;
-        SpannableString label = new SpannableString(name + " · 计划内");
+        SpannableString label = new SpannableString(getString(R.string.deck_in_plan, name));
         label.setSpan(new ForegroundColorSpan(getColor(R.color.home_accent)), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         label.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return label;
     }
 
     private void chooseDeck() {
-        String[] names = AnkiDroid.choiceLabels(decks.stream().map(AnkiDroid.Deck::name).collect(Collectors.toList()));
+        String[] names = AnkiDroid.choiceLabels(this, decks.stream().map(AnkiDroid.Deck::name).collect(Collectors.toList()));
         CharSequence[] labels = new CharSequence[names.length];
         for (int i = 0; i < labels.length; i++) labels[i] = deckLabel(decks.get(i), names[i]);
         var picker = new MaterialAlertDialogBuilder(this).setTitle(R.string.overlay_deck)
@@ -237,7 +237,7 @@ public final class OverlayEditorActivity extends Activity {
     }
 
     private void chooseModel() {
-        String[] labels = AnkiDroid.choiceLabels(types.stream().map(AnkiDroid.NoteType::name).collect(Collectors.toList()));
+        String[] labels = AnkiDroid.choiceLabels(this, types.stream().map(AnkiDroid.NoteType::name).collect(Collectors.toList()));
         new MaterialAlertDialogBuilder(this).setTitle(R.string.overlay_model)
                 .setSingleChoiceItems(labels, types.indexOf(model), (dialog, i) -> {
                     dialog.dismiss();
@@ -251,7 +251,7 @@ public final class OverlayEditorActivity extends Activity {
     private CharSequence[] fieldLabels() {
         CharSequence[] labels = new CharSequence[model.fields().size()];
         for (int i = 0; i < labels.length; i++) {
-            String example = i < model.examples().size() ? model.examples().get(i) : "暂无示例";
+            String example = i < model.examples().size() ? model.examples().get(i) : getString(R.string.no_example);
             labels[i] = OptionText.describe(this, model.fields().get(i), example);
         }
         return labels;

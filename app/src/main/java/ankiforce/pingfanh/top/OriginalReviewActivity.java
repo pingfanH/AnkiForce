@@ -48,7 +48,7 @@ public final class OriginalReviewActivity extends Activity {
                 startActivityForResult(AnkiDroid.reviewer(getIntent().getLongExtra("deck", 0)), REVIEW);
             } catch (android.content.ActivityNotFoundException | SecurityException e) {
                 returned = true;
-                Toast.makeText(this, "无法打开 AnkiDroid 原卡", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.original_card_failed, Toast.LENGTH_SHORT).show();
             }
         }
         main.post(check);
@@ -87,7 +87,7 @@ public final class OriginalReviewActivity extends Activity {
                     if (graded || finalRead) {
                         boolean complete = plan.settle(graded);
                         if (!graded) plan.snooze();
-                        if (complete) Toast.makeText(this, "本轮复习已完成", Toast.LENGTH_SHORT).show();
+                        if (complete) Toast.makeText(this, R.string.round_complete, Toast.LENGTH_SHORT).show();
                         closeReview();
                     } else main.postDelayed(check, returned ? 0 : 600);
                 });

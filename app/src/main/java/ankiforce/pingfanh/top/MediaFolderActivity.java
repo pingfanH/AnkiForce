@@ -50,10 +50,11 @@ public final class MediaFolderActivity extends Activity {
 
     private record Outcome(boolean success, Uri temporaryFolder, String message, List<String> directories) {
         Outcome(boolean success, Uri temporaryFolder, String message) { this(success, temporaryFolder, message, null); }
-        static Outcome imported(MediaFiles.ImportCount count) {
-            String text = "已导入 " + count.copied() + " 个媒体文件";
-            if (count.failed() > 0) text += "，" + count.failed() + " 个文件读取失败。";
-            if (count.copied() + count.failed() == 0) text = "所选位置没有可导入的媒体文件。";
+        static Outcome imported(Context context, MediaFiles.ImportCount count) {
+            String text;
+            if (count.failed() > 0) text = context.getString(R.string.media_import_partial, count.copied(), count.failed());
+            else if (count.copied() > 0) text = context.getString(R.string.media_imported, count.copied());
+            else text = context.getString(R.string.no_media_to_import);
             return new Outcome(count.copied() > 0, null, text);
         }
     }
@@ -72,7 +73,7 @@ public final class MediaFolderActivity extends Activity {
             if (folder != null) temporaryFolder = Uri.parse(folder);
             message = state.getString("message", "");
             work = (CompletableFuture<Outcome>) getLastNonConfigurationInstance();
-            if (work == null && state.getBoolean("working")) message = "读取已中断，请重新选择。";
+            if (work == null && state.getBoolean("working")) message = getString(R.string.media_read_interrupted);
         }
         if (work != null) observe();
         else if (!waiting) resumeDialog();
@@ -102,14 +103,14 @@ public final class MediaFolderActivity extends Activity {
     private void showOptions() {
         screen = MENU;
         if (temporaryFolder != null) {
-            dialog = prompt().setTitle("导入文件夹副本")
-                    .setMessage("文件管理器提供了临时访问权限。将此文件夹中的文件复制到背词应用，可在以后复习时播放。同名副本会更新。")
-                    .setPositiveButton("导入", (d, w) -> {
+            dialog = prompt().setTitle(R.string.import_folder_copy)
+                    .setMessage(R.string.import_folder_description)
+                    .setPositiveButton(R.string.import_action, (d, w) -> {
                         Uri folder = temporaryFolder;
                         temporaryFolder = null;
                         Context app = getApplicationContext();
                         startWork(() -> {
-                            try { return Outcome.imported(MediaFiles.importFolder(app, folder)); }
+                            try { return Outcome.imported(app, MediaFiles.importFolder(app, folder)); }
                             catch (IOException e) { return unreadableFolder(); }
                         });
                     }).setNegativeButton(android.R.string.cancel, (d, w) -> finishPicker(RESULT_CANCELED)).show();
@@ -117,11 +118,11 @@ public final class MediaFolderActivity extends Activity {
         }
         String current = MediaFiles.selectedDirectory(this);
         CharSequence[] choices = {
-                OptionText.describe(this, "自动选择", R.string.media_auto_summary),
-                OptionText.describe(this, ModuleMedia.active() ? "LSPosed · 已连接" : "LSPosed · 待连接", R.string.media_module_summary),
-                OptionText.describe(this, Access.root(this) ? "Root · 已获取" : "Root · 待授权", R.string.media_root_summary),
-                OptionText.describe(this, "选择文件夹…", R.string.media_folder_summary),
-                OptionText.describe(this, "导入媒体文件…", R.string.media_import_summary)};
+                OptionText.describe(this, getString(R.string.select_automatically), R.string.media_auto_summary),
+                OptionText.describe(this, ModuleMedia.active() ? getString(R.string.module_connected) : getString(R.string.module_disconnected), R.string.media_module_summary),
+                OptionText.describe(this, Access.root(this) ? getString(R.string.root_granted) : getString(R.string.root_pending), R.string.media_root_summary),
+                OptionText.describe(this, getString(R.string.choose_folder_option), R.string.media_folder_summary),
+                OptionText.describe(this, getString(R.string.import_media_option), R.string.media_import_summary)};
         AlertDialog.Builder builder = prompt().setTitle(R.string.drawer_media)
                 .setSingleChoiceItems(choices, MediaFiles.source(this).ordinal(), (d, which) -> {
                     message = "";
@@ -130,10 +131,10 @@ public final class MediaFolderActivity extends Activity {
                         case 1 -> connectSource(MediaFiles.Source.MODULE);
                         case 2 -> connectSource(MediaFiles.Source.ROOT);
                         case 3 -> showManagers();
-                        case 4 -> { d.dismiss(); launch(FILES, MediaFiles.filePicker()); }
+                        case 4 -> { d.dismiss(); launch(FILES, MediaFiles.filePicker(this)); }
                         default -> throw new AssertionError(which);
                     }
-                }).setNeutralButton("管理 LSPosed", (d, w) -> openModuleManager())
+                }).setNeutralButton(R.string.manage_module, (d, w) -> openModuleManager())
                 .setNegativeButton(android.R.string.cancel, (d, w) -> finishPicker(RESULT_CANCELED));
         if (current != null || !message.isEmpty()) {
             TextView detail = new TextView(builder.getContext());
@@ -141,7 +142,7 @@ public final class MediaFolderActivity extends Activity {
             detail.setPadding(pad, pad / 2, pad, 0);
             detail.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
             detail.setTextColor(getColor(R.color.home_muted));
-            String path = current == null ? "" : "当前目录\n" + current;
+            String path = current == null ? "" : getString(R.string.current_directory, current);
             detail.setText(message.isEmpty() ? path : path.isEmpty() ? message : message + "\n" + path);
             builder.setView(detail);
         }
@@ -155,7 +156,7 @@ public final class MediaFolderActivity extends Activity {
             try { startActivity(manager); return; }
             catch (ActivityNotFoundException | SecurityException ignored) { }
         }
-        Toast.makeText(this, "请从 LSPosed 通知或快捷方式打开管理器。", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, getString(R.string.open_module_manager_hint), Toast.LENGTH_LONG).show();
     }
 
     private void connectSource(MediaFiles.Source source) {
@@ -164,11 +165,11 @@ public final class MediaFolderActivity extends Activity {
             if (source == MediaFiles.Source.MODULE) {
                 ModuleMedia.probe(app, true);
                 if (ModuleMedia.path() == null) return new Outcome(false, null,
-                        "LSPosed 媒体不可用。请检查 AnkiDroid 作用域和牌组访问权限。");
+                        getString(R.string.module_media_unavailable));
             } else {
-                Access.refresh(app, true);
-                if (!Access.root(app)) return new Outcome(false, null, "未获得 Root 授权。");
-                if (Access.rootPath(app) == null) return new Outcome(false, null, "未找到媒体目录，可点「选择文件夹…」指定路径。");
+                Access.refresh(app, true, Access.RootWindowSetup.SKIP);
+                if (!Access.root(app)) return new Outcome(false, null, getString(R.string.root_not_granted));
+                if (Access.rootPath(app) == null) return new Outcome(false, null, getString(R.string.media_folder_not_found));
             }
             MediaFiles.selectSource(app, source);
             return new Outcome(true, null, "");
@@ -188,9 +189,9 @@ public final class MediaFolderActivity extends Activity {
         screen = MANAGERS;
         List<FolderManagers.Choice> choices = FolderManagers.available(this);
         String[] labels = new String[choices.size() + 1];
-        labels[0] = "指定目录路径（可用 Root）";
+        labels[0] = getString(R.string.enter_folder_path);
         for (int i = 0; i < choices.size(); i++) labels[i + 1] = choices.get(i).label();
-        dialog = prompt().setTitle("选择文件夹").setItems(labels, (d, i) -> {
+        dialog = prompt().setTitle(R.string.choose_folder).setItems(labels, (d, i) -> {
             message = "";
             if (i == 0) { managerPackage = null; editPath(null); return; }
             Intent intent = choices.get(i - 1).intent();
@@ -218,7 +219,7 @@ public final class MediaFolderActivity extends Activity {
         pathInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         pathInput.setSingleLine(true);
         pathInput.setSelectAllOnFocus(true);
-        pathInput.setHint("媒体文件夹的绝对路径");
+        pathInput.setHint(getString(R.string.absolute_path_hint));
         pathInput.setText(draft);
         form.addView(pathInput);
         rootInput = new CheckBox(this);
@@ -233,11 +234,11 @@ public final class MediaFolderActivity extends Activity {
             browse();
         });
         form.addView(browse);
-        String tip = "输入或粘贴媒体文件夹的完整路径。也可以在文件管理器中复制路径，再返回粘贴。";
-        AlertDialog.Builder builder = prompt().setTitle("连接目录路径")
+        String tip = getString(R.string.enter_folder_path_hint);
+        AlertDialog.Builder builder = prompt().setTitle(R.string.connect_folder_path)
                 .setMessage(message.isEmpty() ? tip : message + "\n\n" + tip).setView(form)
-                .setNegativeButton("返回", (d, w) -> showManagers())
-                .setPositiveButton("连接", (d, w) -> {
+                .setNegativeButton(R.string.back, (d, w) -> showManagers())
+                .setPositiveButton(R.string.connect, (d, w) -> {
                     draft = pathInput.getText().toString();
                     root = rootInput.isChecked();
                     connectPath();
@@ -245,13 +246,13 @@ public final class MediaFolderActivity extends Activity {
         Intent browser = managerPackage == null ? null : getPackageManager().getLaunchIntentForPackage(managerPackage);
         if (browser == null) browser = getPackageManager().getLaunchIntentForPackage("bin.mt.plus");
         if (browser == null) browser = getPackageManager().getLaunchIntentForPackage("bin.mt.plus.canary");
-        if (browser != null) builder.setNeutralButton("打开文件管理器", null);
+        if (browser != null) builder.setNeutralButton(R.string.open_file_manager, null);
         dialog = builder.show();
         if (browser != null) {
             Intent open = browser;
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                 try { startActivity(open); }
-                catch (ActivityNotFoundException | SecurityException e) { Toast.makeText(this, "无法打开文件管理器。", Toast.LENGTH_SHORT).show(); }
+                catch (ActivityNotFoundException | SecurityException e) { Toast.makeText(this, getString(R.string.open_file_manager_failed), Toast.LENGTH_SHORT).show(); }
             });
         }
     }
@@ -263,8 +264,8 @@ public final class MediaFolderActivity extends Activity {
         startWork(() -> {
             try {
                 MediaFiles.linkPath(app, path, asRoot);
-                return new Outcome(true, null, "已连接媒体目录");
-            } catch (IOException e) { return new Outcome(false, null, e.getMessage()); }
+                return new Outcome(true, null, getString(R.string.media_folder_connected));
+            } catch (IOException e) { return new Outcome(false, null, getString(e instanceof MediaFiles.Failure failure ? failure.message : R.string.media_read_failed)); }
         });
     }
 
@@ -275,7 +276,7 @@ public final class MediaFolderActivity extends Activity {
         File cache = getCacheDir();
         startWork(() -> {
             try {
-                if (!directory.isAbsolute()) throw new IOException("请输入绝对目录路径。");
+                if (!directory.isAbsolute()) throw new MediaFiles.Failure(R.string.absolute_path_required);
                 List<String> names;
                 if (asRoot) {
                     names = RootMedia.directories(directory.getPath(), cache);
@@ -283,12 +284,12 @@ public final class MediaFolderActivity extends Activity {
                 }
                 else {
                     String[] dirs = directory.list((parent, name) -> new File(parent, name).isDirectory());
-                    if (dirs == null) throw new IOException("无法浏览此目录，可勾选 Root 后重试。");
+                    if (dirs == null) throw new MediaFiles.Failure(R.string.cannot_browse_folder);
                     names = new ArrayList<>(Arrays.asList(dirs));
                 }
                 names.sort(String.CASE_INSENSITIVE_ORDER);
                 return new Outcome(false, null, "", names);
-            } catch (IOException e) { return new Outcome(false, null, e.getMessage()); }
+            } catch (IOException e) { return new Outcome(false, null, getString(e instanceof MediaFiles.Failure failure ? failure.message : R.string.media_read_failed)); }
         });
     }
 
@@ -296,12 +297,12 @@ public final class MediaFolderActivity extends Activity {
         File directory = new File(draft);
         File parent = directory.getParentFile();
         List<String> rows = new ArrayList<>(names);
-        if (parent != null) rows.add(0, "↑ 上一级目录");
+        if (parent != null) rows.add(0, getString(R.string.parent_folder));
         dialog = prompt().setTitle(directory.getPath()).setItems(rows.toArray(new String[0]), (d, i) -> {
             draft = parent != null && i == 0 ? parent.getPath() : new File(directory, rows.get(i)).getPath();
             browse();
-        }).setPositiveButton("使用当前目录", (d, w) -> connectPath())
-                .setNegativeButton("编辑路径", (d, w) -> showPath()).show();
+        }).setPositiveButton(R.string.use_current_folder, (d, w) -> connectPath())
+                .setNegativeButton(R.string.edit_path, (d, w) -> showPath()).show();
     }
 
     private void launch(int request, Intent intent) {
@@ -310,13 +311,13 @@ public final class MediaFolderActivity extends Activity {
             startActivityForResult(intent, request);
         } catch (ActivityNotFoundException | SecurityException e) {
             waiting = false;
-            message = "手机上没有可处理此选择方式的应用。";
+            message = getString(R.string.no_file_picker);
             showOptions();
         }
     }
 
-    private static Outcome unreadableFolder() {
-        return new Outcome(false, null, "文件管理器没有返回可授权的目录。请确认或粘贴实际的媒体目录路径。");
+    private Outcome unreadableFolder() {
+        return new Outcome(false, null, getString(R.string.unreadable_returned_folder));
     }
 
     @android.annotation.SuppressLint("SdCardPath") // Recognize an alias in an external app's result.
@@ -363,7 +364,7 @@ public final class MediaFolderActivity extends Activity {
             if (uri == null || !"content".equals(uri.getScheme()) || !(android.provider.DocumentsContract.isTreeUri(uri)
                     || android.provider.DocumentsContract.isDocumentUri(this, uri))) {
                 String path = returnedPath(data, uri);
-                message = path == null ? unreadableFolder().message() : "请确认文件管理器返回的目录。";
+                message = path == null ? unreadableFolder().message() : getString(R.string.verify_returned_folder);
                 editPath(path);
                 return;
             }
@@ -387,7 +388,7 @@ public final class MediaFolderActivity extends Activity {
                     if (uri != null) files.add(uri);
                 }
             }
-            startWork(() -> Outcome.imported(MediaFiles.importFiles(app, files)));
+            startWork(() -> Outcome.imported(app, MediaFiles.importFiles(app, files)));
         }
     }
 
@@ -397,11 +398,11 @@ public final class MediaFolderActivity extends Activity {
     }
 
     private void observe() {
-        dialog = prompt().setMessage("正在读取媒体…").setCancelable(false).show();
+        dialog = prompt().setMessage(R.string.loading_media).setCancelable(false).show();
         work.whenComplete((outcome, error) -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed() || isChangingConfigurations()) return;
             work = null;
-            message = error == null ? outcome.message() : "读取失败，请重新选择。";
+            message = error == null ? outcome.message() : getString(R.string.media_read_failed);
             if (error == null && outcome.directories() != null) {
                 showDirectory(outcome.directories());
             } else if (error == null && outcome.success()) {

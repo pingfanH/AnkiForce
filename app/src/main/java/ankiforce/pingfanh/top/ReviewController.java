@@ -100,20 +100,22 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
+        filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen, filter);
         wake();
     }
 
     void leavingActivity() {
-        if (connected && mediaPick == null && unlocked()) retryDueRound("上次复习窗口已中断");
+        if (connected && mediaPick == null && unlocked()) retryDueRound(R.string.review_interrupted);
     }
 
     void interrupt() {
-        if (popup != null && mediaPick == null && unlocked()) retryDueRound("上次复习窗口已中断");
+        if (popup != null && mediaPick == null && unlocked()) retryDueRound(R.string.review_interrupted);
     }
 
-    private void retryDueRound(String reason) {
+    private void retryDueRound(int reason) {
         if (plan.enabled() && plan.due() <= System.currentTimeMillis() && plan.pending() == null) {
             plan.snooze(reason);
         }
@@ -150,7 +152,8 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
             finishActivityHost();
             if (plan.light() && !(getBaseContext() instanceof Activity)) {
                 if (unlocked()) {
-                    if (!showLightEntry()) delay = Math.min(delay, 15_000);
+                    // Some window managers hide the entry without detaching its decor.
+                    delay = Math.min(delay, showLightEntry() ? Plan.MINUTE : 15_000);
                 } else {
                     dismissLightEntry();
                     // Some devices finish unlocking after delivering USER_PRESENT.
@@ -165,14 +168,15 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
             finishActivityHost();
             // Keyguard may still be locked when the unlock broadcast reaches this process.
             // Handler timeouts use uptime and do not wake a sleeping device.
-            if (!(getBaseContext() instanceof Activity)) main.postDelayed(timer, 5_000);
+            if (!(getBaseContext() instanceof Activity) && getSystemService(PowerManager.class).isInteractive())
+                main.postDelayed(timer, 5_000);
             return;
         }
         if (busy || mediaPick != null) return;
         if (popup != null) {
             if (popup.interrupted()) {
                 hide();
-                retryDueRound("上次复习窗口已中断");
+                retryDueRound(R.string.review_interrupted);
             } else main.postDelayed(timer, 5_000);
             return;
         }
@@ -181,12 +185,12 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
             if (wait > 0) main.postDelayed(timer, wait);
             else {
                 cancelEntry();
-                retryDueRound("上次复习窗口未打开");
+                retryDueRound(R.string.review_did_not_open);
             }
             return;
         }
         if (!AnkiDroid.hasPermission(this)) {
-            fail("访问 AnkiDroid 的权限已关闭，请重新授权。");
+            fail(R.string.anki_permission_revoked);
             return;
         }
         AnkiDroid.CardKey pending = plan.pending();
@@ -196,7 +200,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
                 return;
             }
             // The service may have died after AnkiDroid saved a grade. Read, never replay, that write.
-            work(() -> anki.advanced(pending), this::settle);
+            work(() -> anki.advanced(pending), this::confirmPendingGrade);
             return;
         }
         List<Long> decks = plan.deckIds();
@@ -245,7 +249,9 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
 
     private boolean showLightEntry() {
         if (lightEntry != null) {
-            if (lightEntry.isShowing() && lightEntry.getWindow().getDecorView().isAttachedToWindow()) return true;
+            View decor = lightEntry.getWindow().getDecorView();
+            if (lightEntry.isShowing() && decor.isAttachedToWindow() && decor.isShown()
+                    && decor.getWindowVisibility() == View.VISIBLE) return true;
             dismissLightEntry();
         }
         int type = windowType();
@@ -308,7 +314,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         Context visual = windowContext(type);
         if (visual == null) {
             if (!Settings.canDrawOverlays(this)) overlayUnavailable();
-            else retryDueRound("显示屏暂时不可用");
+            else retryDueRound(R.string.display_unavailable);
             return;
         }
         AnkiDroid.CardKey previous = plan.previous();
@@ -324,15 +330,14 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
             popup.showQuestion();
         } catch (WindowManager.BadTokenException | SecurityException e) {
             if (type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) overlayUnavailable();
-            else fail(getBaseContext() instanceof Activity ? "复习页面已关闭，请重新打开本轮复习。" : "请在系统设置中重新开启背词无障碍服务。");
+            else fail(getBaseContext() instanceof Activity ? R.string.review_host_closed : R.string.enable_accessibility_again);
         }
     }
 
     private void overlayUnavailable() {
         hide();
-        String reason = getString(R.string.review_overlay_unavailable);
-        retryDueRound(reason);
-        toast(reason);
+        retryDueRound(R.string.review_overlay_unavailable);
+        toast(R.string.review_overlay_unavailable);
     }
 
     private void finishActivityHost() {
@@ -390,7 +395,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         @Override public void run() {
             if (mediaPick != this) return;
             clear();
-            if (run.equals(plan.run())) retryDueRound("上次选择媒体目录未返回");
+            if (run.equals(plan.run())) retryDueRound(R.string.media_picker_interrupted);
             wakeConnected();
         }
 
@@ -412,7 +417,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
                     if (resultCode == Activity.RESULT_OK) target.mediaChanged();
                 } catch (WindowManager.BadTokenException | SecurityException e) {
                     hide();
-                    retryDueRound("上次复习窗口已中断");
+                    retryDueRound(R.string.review_interrupted);
                 }
             } else hide();
         }
@@ -432,7 +437,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
             wake();
         } catch (android.content.ActivityNotFoundException | SecurityException e) {
             receiver.send(Activity.RESULT_CANCELED, null);
-            toast("无法打开系统文件选择器");
+            toast(R.string.system_picker_failed);
         }
     }
 
@@ -451,30 +456,41 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     private void grade(AnkiDroid.Card card, int ease, long millis) {
         if (busy || popup == null || !plan.enabled()) return;
         popup.saving();
-        if (!plan.beginGrade(card.key(), card.sourceDeck())) {
-            fail("无法保存本轮进度，请检查设备存储空间。");
+        if (!plan.beginGrade(card.key(), card.sourceDeck(), true)) {
+            fail(R.string.save_progress_failed);
             return;
         }
-        work(() -> anki.grade(card.key(), ease, millis), confirmed -> {
-            if (!confirmed) {
-                toast("卡片已在 AnkiDroid 中更改，正在重新取卡");
-            }
-            settle(confirmed);
+        work(() -> anki.grade(card.key(), ease, millis), result -> {
+            if (result == AnkiDroid.GradeResult.STALE_CARD) {
+                toast(R.string.card_changed_reloading);
+                settle(false);
+            } else confirmPendingGrade(result == AnkiDroid.GradeResult.CONFIRMED);
         });
+    }
+
+    private void confirmPendingGrade(boolean confirmed) {
+        if (!confirmed && plan.submittedGrade()) {
+            if (plan.scheduleGradeCheck()) {
+                hideCard();
+                return;
+            }
+            toast(R.string.grade_unconfirmed_reloading);
+        }
+        settle(confirmed);
     }
 
     private void settle(boolean confirmed) {
         dismissCard();
         if (plan.settle(confirmed)) {
             audio.leave();
-            if (!plan.manualLight()) toast("本轮复习已完成");
+            if (!plan.manualLight()) toast(R.string.round_complete);
         }
     }
 
     private void openDeck(AnkiDroid.Card card) {
         if (busy || popup == null || !plan.enabled()) return;
-        if (!plan.beginGrade(card.key(), card.sourceDeck())) {
-            fail("无法保存本轮进度，请检查设备存储空间。");
+        if (!plan.beginGrade(card.key(), card.sourceDeck(), false)) {
+            fail(R.string.save_progress_failed);
             return;
         }
         nativeStartupUntil = SystemClock.elapsedRealtime() + 3500;
@@ -484,7 +500,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         } catch (android.content.ActivityNotFoundException | SecurityException e) {
             nativeStartupUntil = 0;
             plan.settle(false);
-            toast("无法打开原牌组，请检查 AnkiDroid 是否可用");
+            toast(R.string.open_deck_failed);
         }
     }
 
@@ -536,11 +552,13 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         }
     }
 
-    private void fail(String reason) {
+    private void fail(int reason) {
         hide();
-        plan.pause("计划已暂停。" + reason);
+        plan.pauseFor(reason);
         toast(reason);
     }
+
+    private void toast(int message) { toast(getString(message)); }
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
 

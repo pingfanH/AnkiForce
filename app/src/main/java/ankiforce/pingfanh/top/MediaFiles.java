@@ -23,6 +23,17 @@ import java.util.Map;
 
 /** Looks up collection.media filenames through the user's read-only directory grant. */
 final class MediaFiles {
+    static final class Failure extends IOException {
+        final int message;
+
+        Failure(int message) { this(message, null); }
+
+        Failure(int message, Throwable cause) {
+            super(cause);
+            this.message = message;
+        }
+    }
+
     private final Context context;
     private Uri indexedTree;
     private final Map<String, Uri> files = new HashMap<>();
@@ -78,7 +89,7 @@ final class MediaFiles {
     }
 
     static void linkPath(Context context, String path, boolean root) throws IOException {
-        if (!RootMedia.validLine(path) || !new File(path).isAbsolute()) throw new IOException("请输入绝对目录路径。");
+        if (!RootMedia.validLine(path) || !new File(path).isAbsolute()) throw new MediaFiles.Failure(R.string.absolute_path_required);
         File dir;
         if (root) {
             dir = new File(RootMedia.checkDirectory(path, context.getCacheDir()));
@@ -88,7 +99,7 @@ final class MediaFiles {
             dir = new File(path).getCanonicalFile();
             try (java.nio.file.DirectoryStream<java.nio.file.Path> listing = Files.newDirectoryStream(dir.toPath())) {
                 listing.iterator().hasNext();
-            } catch (IOException | SecurityException e) { throw new IOException("无法直接读取此目录，可勾选 Root 后重试。", e); }
+            } catch (IOException | SecurityException e) { throw new MediaFiles.Failure(R.string.cannot_read_folder, e); }
         }
         Uri target = Uri.fromFile(dir).buildUpon().scheme(root ? "root" : "file").build();
         Uri old = tree(context);
@@ -113,10 +124,10 @@ final class MediaFiles {
         return treePicker;
     }
 
-    static Intent filePicker() {
+    static Intent filePicker(Context context) {
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        return Intent.createChooser(pick, "从其他应用选择媒体文件");
+        return Intent.createChooser(pick, context.getString(R.string.pick_media_files));
     }
 
     private static String directoryId(Context context, Uri uri) {

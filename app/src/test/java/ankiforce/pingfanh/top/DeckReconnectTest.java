@@ -39,7 +39,7 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 33)
+@Config(sdk = 33, qualifiers = "zh-rCN")
 public class DeckReconnectTest {
     private Application app;
     private final Decks decks = new Decks();
@@ -123,15 +123,37 @@ public class DeckReconnectTest {
         Intent author = shadowOf(home).getNextStartedActivity();
         assertEquals(Intent.ACTION_VIEW, author.getAction());
         assertEquals("https://github.com/pingfanH", author.getDataString());
-        var project = (com.google.android.material.button.MaterialButton) home.findViewById(R.id.about_github);
-        assertNotNull(project.getIcon());
+        var project = (TextView) home.findViewById(R.id.about_github);
+        var rows = (android.view.ViewGroup) project.getParent();
+        int index = rows.indexOfChild(project);
+        var authorRow = (android.widget.LinearLayout) rows.getChildAt(index + 1);
+        assertSame(home.findViewById(R.id.author_profile), authorRow);
+        assertSame(home.findViewById(R.id.check_update), rows.getChildAt(index + 2));
+        assertNotNull(project.getCompoundDrawablesRelative()[0]);
+        assertEquals("pingfanH/AnkiForce", project.getText());
+        assertEquals("pingfanh", ((TextView) authorRow.getChildAt(1)).getText());
+        assertEquals("Anki Force", home.getTitle().toString());
         project.performClick();
         Intent repo = shadowOf(home).getNextStartedActivity();
         assertEquals(Intent.ACTION_VIEW, repo.getAction());
         assertEquals("https://github.com/pingfanH/AnkiForce", repo.getDataString());
     }
 
-    @Test @Config(qualifiers = "w410dp-h1000dp")
+    @Test public void savedPlanStatusUsesTheCurrentLanguage() {
+        var plan = new Plan(app);
+        plan.pauseFor(R.string.anki_card_failed);
+        assertTrue(plan.status().startsWith("计划已暂停"));
+
+        RuntimeEnvironment.setQualifiers("ja");
+        assertTrue(new Plan(app).status().startsWith("プランを一時停止しました"));
+        assertTrue(new Plan(app).status().contains("カードの読み込み"));
+
+        RuntimeEnvironment.setQualifiers("en");
+        assertTrue(new Plan(app).status().startsWith("Plan paused."));
+        assertTrue(new Plan(app).status().contains("Couldn’t read or update the card"));
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w410dp-h1000dp")
     public void timedPlanShowsPauseToastOnlyForTapsOnLockedControls() throws Exception {
         decks.online = true;
         MainActivity home = home();
@@ -209,8 +231,8 @@ public class DeckReconnectTest {
         PackageInfo pkg = app.getPackageManager().getPackageInfo(AnkiDroid.PACKAGE, PackageManager.GET_PROVIDERS);
         pkg.applicationInfo.flags |= ApplicationInfo.FLAG_STOPPED;
         shadowOf(app.getPackageManager()).installPackage(pkg);
-        assertTrue(assertThrows(AnkiDroid.Unavailable.class, () -> new AnkiDroid(app).decks())
-                .getMessage().contains("停止状态"));
+        var error = assertThrows(AnkiDroid.Unavailable.class, () -> new AnkiDroid(app).decks());
+        assertEquals(R.string.anki_stopped, AnkiDroid.explanation(error));
         decks.online = true;
         assertEquals(1, new AnkiDroid(app).decks().size());
     }
@@ -227,7 +249,9 @@ public class DeckReconnectTest {
 
     @Test public void persistentFailureOffersAnkiAndRechecksBothCapabilitiesIndependently() throws Exception {
         Plan plan = new Plan(app);
-        plan.pause("计划已暂停。无法连接 AnkiDroid，请先在 AnkiDroid 中打开牌组，并确认已启用 API。");
+        plan.pause();
+        plan.prefs.edit().remove("status_message")
+                .putString("status", "计划已暂停。无法连接 AnkiDroid，请先在 AnkiDroid 中打开牌组，并确认已启用 API。").apply();
         MainActivity home = home();
         retry();
         TextView status = home.findViewById(R.id.status);

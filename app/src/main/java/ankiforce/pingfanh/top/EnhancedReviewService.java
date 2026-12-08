@@ -48,26 +48,43 @@ public final class EnhancedReviewService extends Service implements SharedPrefer
         plan.prefs.registerOnSharedPreferenceChangeListener(this);
         Access.state(this).registerOnSharedPreferenceChangeListener(this);
         NotificationManager notifications = getSystemService(NotificationManager.class);
-        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "定时背词", NotificationManager.IMPORTANCE_LOW));
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW));
         PendingIntent settings = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification notification = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_review_card)
-                .setContentTitle("背词计划运行中").setContentText("点此查看或暂停复习计划")
+                .setContentTitle(getString(R.string.notification_review_active)).setContentText(getString(R.string.notification_review_open))
                 .setOngoing(true).setContentIntent(settings).build();
         startForeground(1, notification);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (!plan.enabled()) { stopSelf(); return START_NOT_STICKY; }
-        if (Access.windowMode(this) == Access.WindowMode.AUTO
-                && ((!Access.root(this) && (Access.moduleInThisProcess || ModuleMedia.active()))
-                    || (plan.light() && Settings.canDrawOverlays(this)))) verified = true;
+        // A granted overlay is already usable on a sticky restart. Reading media paths or
+        // waiting for the AnkiDroid module is not a prerequisite for showing the window.
+        if (!checking && !verified && ((Access.serviceOverlay(this) && Settings.canDrawOverlays(this))
+                || (Access.windowMode(this) == Access.WindowMode.AUTO && !Access.root(this)
+                    && (Access.moduleInThisProcess || ModuleMedia.active())))) {
+            verified = true;
+            if (Access.root(this)) {
+                // An existing plan may resume after an upgrade before the home screen is opened.
+                Context app = getApplicationContext();
+                Access.IO.execute(() -> {
+                    Access.prepareRootWindow(app, Access.RootWindowSetup.IF_NEEDED);
+                    main.post(() -> { if (!destroyed && plan.enabled()) ReviewRecovery.schedule(this); });
+                });
+            }
+        }
         if (!checking && !verified) {
             checking = true;
             Context app = getApplicationContext();
             Access.IO.execute(() -> {
-                Access.refresh(app, false);
-                main.post(() -> { checking = false; verified = true; check(); });
+                Access.refresh(app, false, Access.RootWindowSetup.IF_NEEDED);
+                main.post(() -> {
+                    checking = false;
+                    verified = true;
+                    if (!destroyed) ReviewRecovery.schedule(this);
+                    check();
+                });
             });
         } else check();
         return START_STICKY;

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="./docs/logo.svg" width="96" height="96" alt="AnkiForce 图标">
+<img src="./docs/logo.svg" width="96" height="96" alt="Anki Force 图标">
 
-# AnkiForce
+# Anki Force
 
 在其他应用上方定时弹出 AnkiDroid 单词卡，沿用原卡模板和语音，评分写回 AnkiDroid。
 
@@ -13,7 +13,7 @@
 ## 快速开始
 
 1. 在 **Android 8 或更高版本**上安装 AnkiDroid，打开并导入牌组。建议使用 AnkiDroid 2.25.3 或更新版本。
-2. 安装 AnkiForce，按首页顶部的提示授权访问牌组并设置背词弹窗。
+2. 安装 Anki Force，按首页顶部的提示授权访问牌组并设置背词弹窗。
 3. 勾选牌组，设置复习间隔和题量，点 **开启计划**。默认每 30 分钟答 5 次，点 **立即复习** 可以试一轮。
 
 ## 复习体验
@@ -33,7 +33,7 @@
 | 更多 → 背词窗口 | 选择无障碍或已授权的 Root，在其他应用上方弹卡。仅使用 LSPosed 时，跨应用弹窗受系统限制。 |
 | 更多 → 媒体文件夹 | 选择 AnkiDroid 的 `collection.media`、导入媒体文件，或通过 LSPosed、Root 自动查找。 |
 
-使用 LSPosed 时，在管理器中启用 AnkiForce、勾选 AnkiDroid 作用域，并重新打开两个应用。[详细设置][guide]
+使用 LSPosed 时，在管理器中启用 Anki Force、勾选 AnkiDroid 作用域，并重新打开两个应用。[详细设置][guide]
 
 </details>
 
@@ -52,7 +52,7 @@
 
 ## 许可证
 
-AnkiForce 项目代码采用 GNU 通用公共许可证第 3 版（`GPL-3.0-only`）。[许可证全文](LICENSE)
+Anki Force 项目代码采用 GNU 通用公共许可证第 3 版（`GPL-3.0-only`）。[许可证全文](LICENSE)
 
 [apk]: https://github.com/pingfanH/AnkiForce/releases/latest/download/AnkiForce.apk
 [guide]: docs/guide.md

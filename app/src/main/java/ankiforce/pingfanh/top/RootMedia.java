@@ -60,6 +60,10 @@ final class RootMedia {
                 + " ankiforce.pingfanh.top SYSTEM_ALERT_WINDOW allow", "", cache, 6);
     }
 
+    static void allowBackgroundReview(File cache) throws IOException {
+        text(REQUIRE_ROOT + "exec /system/bin/cmd deviceidle whitelist +" + BuildConfig.APPLICATION_ID, "", cache, 6);
+    }
+
     static String wakeAnkiCommand(int uid) {
         // Asking the provider for its deck MIME type starts its process without opening a task.
         return REQUIRE_ROOT + "exec /system/bin/content gettype --user " + uid / 100000
@@ -81,7 +85,7 @@ final class RootMedia {
     static void restartAnki(File cache) throws IOException {
         String output = text(restartCommand(android.os.Process.myUid()), "", cache);
         if (!java.util.Arrays.asList(output.split("\\r?\\n")).contains("Status: ok")) {
-            throw new IOException("系统未确认 AnkiDroid 已启动。");
+            throw new MediaFiles.Failure(R.string.anki_start_not_confirmed);
         }
     }
 
@@ -100,20 +104,20 @@ final class RootMedia {
     }
 
     static String checkDirectory(String path, File cache) throws IOException {
-        if (!validLine(path) || !path.startsWith("/")) throw new IOException("请输入绝对目录路径。");
+        if (!validLine(path) || !path.startsWith("/")) throw new MediaFiles.Failure(R.string.absolute_path_required);
         File result = File.createTempFile("anki-dir-", ".tmp", cache);
         try {
             run(CHECK, path + "\n", result);
             String canonical = new String(Files.readAllBytes(result.toPath()), StandardCharsets.UTF_8);
             if (canonical.endsWith("\n")) canonical = canonical.substring(0, canonical.length() - 1);
-            if (!validLine(canonical) || !canonical.startsWith("/")) throw new IOException("无法识别 Root 返回的目录。");
+            if (!validLine(canonical) || !canonical.startsWith("/")) throw new MediaFiles.Failure(R.string.root_invalid_directory);
             return canonical;
         } finally { Files.deleteIfExists(result.toPath()); }
     }
 
     static File readFile(String directory, String name, File cache) throws IOException {
         if (!validLine(directory) || !directory.startsWith("/") || !validLine(name) || !ImportedMedia.validName(name)) {
-            throw new IOException("无效的媒体路径。");
+            throw new MediaFiles.Failure(R.string.invalid_media_path);
         }
         File file = File.createTempFile("anki-play-", ".tmp", cache);
         try {
@@ -126,7 +130,7 @@ final class RootMedia {
     }
 
     static List<String> directories(String path, File cache) throws IOException {
-        if (!validLine(path) || !path.startsWith("/")) throw new IOException("请输入绝对目录路径。");
+        if (!validLine(path) || !path.startsWith("/")) throw new MediaFiles.Failure(R.string.absolute_path_required);
         File result = File.createTempFile("anki-folders-", ".tmp", cache);
         try {
             run(LIST, path + "\n", result);
@@ -150,16 +154,16 @@ final class RootMedia {
         try {
             process = new ProcessBuilder("su", "-c", script).redirectOutput(output)
                     .redirectError(new File("/dev/null")).start();
-        } catch (IOException e) { throw new IOException("无法启动 su，请检查手机的 Root 管理器。", e); }
+        } catch (IOException e) { throw new MediaFiles.Failure(R.string.root_su_failed, e); }
         try {
             try (OutputStream stdin = process.getOutputStream()) {
                 stdin.write(input.getBytes(StandardCharsets.UTF_8));
             }
-            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) throw new IOException("Root 请求超时，请检查授权。");
-            if (process.exitValue() != 0) throw new IOException("读取失败，请确认 Root 管理器已授权，并检查所选路径。");
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) throw new MediaFiles.Failure(R.string.root_timeout);
+            if (process.exitValue() != 0) throw new MediaFiles.Failure(R.string.root_read_failed);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("读取已中断。", e);
+            throw new MediaFiles.Failure(R.string.root_read_interrupted, e);
         } finally { process.destroyForcibly(); }
     }
 }

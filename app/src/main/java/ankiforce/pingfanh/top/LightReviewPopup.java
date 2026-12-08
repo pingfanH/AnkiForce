@@ -61,10 +61,11 @@ final class LightReviewPopup extends ReviewWindow {
         for (int i = 0; i < RATINGS.length; i++) {
             int ease = i + 1;
             View choice = getLayoutInflater().inflate(R.layout.light_rating, ratings, false);
-            ((TextView) choice.findViewById(R.id.rating_label)).setText(RATINGS[i]);
-            String interval = ReviewInterval.label(card.intervals()[i]);
+            String label = context.getString(RATINGS[i]);
+            ((TextView) choice.findViewById(R.id.rating_label)).setText(label);
+            String interval = ReviewInterval.label(context, card.intervals()[i]);
             ((TextView) choice.findViewById(R.id.light_interval)).setText(interval);
-            choice.setContentDescription(context.getString(R.string.light_grade_interval, RATINGS[i], interval));
+            choice.setContentDescription(context.getString(R.string.light_grade_interval, label, interval));
             choice.setOnClickListener(v -> { if (answer && !saving) grade.accept(ease); });
             ratings.addView(choice);
         }

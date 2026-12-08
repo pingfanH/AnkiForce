@@ -46,7 +46,7 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 33)
+@Config(sdk = 33, qualifiers = "zh-rCN")
 public class ReviewInterruptionTest {
     private Application app;
     private Plan plan;
@@ -216,7 +216,7 @@ public class ReviewInterruptionTest {
         Dialog idle = currentEntry();
         assertFalse(plan.manualLight());
         assertTrue(plan.due() > System.currentTimeMillis() + 29 * Plan.MINUTE);
-        plan.pause("暂停");
+        plan.pause();
         settle();
         assertFalse(idle.isShowing());
     }
@@ -287,7 +287,7 @@ public class ReviewInterruptionTest {
         assertEquals(View.GONE, ratings.getVisibility());
         ratings.getChildAt(2).performClick();
         assertNull(plan.pending());
-        ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.getDefault());
+        ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.ENGLISH);
         face.performLongClick();
         var engine = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance());
         engine.getOnInitListener().onInit(TextToSpeech.SUCCESS);
@@ -438,7 +438,7 @@ public class ReviewInterruptionTest {
         plan.prefs.edit().clear().putBoolean("light_reminders", true).putString(Plan.RUN, "old")
                 .putInt("minutes", 4).putInt("light_minutes", 4).putInt("goal", 3).apply();
         assertEquals(240, plan.lightIntervalSeconds());
-        plan.pause("");
+        plan.pause();
         assertEquals(240, plan.lightIntervalSeconds());
         plan.prefs.edit().putInt("light_minutes", 30).apply();
         assertEquals(20, plan.lightIntervalSeconds());
@@ -783,6 +783,59 @@ public class ReviewInterruptionTest {
         assertTrue(plan.status().contains("尚未连接"));
     }
 
+    @Test public void recoveryUsesOneAlarmAndUpgradesItAfterExactAlarmGrant() {
+        var alarms = shadowOf(app.getSystemService(android.app.AlarmManager.class));
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false);
+        plan.startLight(List.of(1L), false, 60, 2, 20);
+        assertEquals(1, alarms.getScheduledAlarms().size());
+        var fallback = alarms.getScheduledAlarms().get(0);
+        assertEquals(plan.due(), fallback.triggerAtTime);
+        assertTrue(fallback.allowWhileIdle);
+        assertNotEquals(0L, fallback.getWindowLengthMs());
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);
+        new PlanRestartReceiver().onReceive(app, new Intent(android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED));
+        assertEquals(1, alarms.getScheduledAlarms().size());
+        var exact = alarms.getScheduledAlarms().get(0);
+        assertEquals(plan.due(), exact.triggerAtTime);
+        assertEquals(0L, exact.getWindowLengthMs());
+        assertEquals(android.app.AlarmManager.RTC, exact.type);
+        plan.pause();
+        assertTrue(alarms.getScheduledAlarms().isEmpty());
+    }
+
+    @Test public void rootStickyRestartShowsDueReviewUsingGrantedWindow() throws Exception {
+        ShadowSettings.setCanDrawOverlays(true);
+        Access.rootGranted(app);
+        Access.selectWindow(app, Access.WindowMode.ROOT);
+        var host = Robolectric.buildService(EnhancedReviewService.class).create();
+        try {
+            assertEquals(android.app.Service.START_STICKY, host.get().onStartCommand(null, 0, 1));
+            settle();
+            var popup = (ReviewPopup) ShadowDialog.getLatestDialog();
+            assertTrue(popup.isShowing());
+            assertEquals(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, popup.getWindow().getAttributes().type);
+            assertNull(shadowOf(app).getNextStartedActivity());
+        } finally { host.destroy(); }
+    }
+
+    @Test public void hiddenLightEntryReappearsAfterIdleExitWithTheSameDeadline() throws Exception {
+        plan.startLight(List.of(1L), false, 600, 2, 20);
+        long due = plan.due();
+        ShadowSettings.setCanDrawOverlays(true);
+        var host = Robolectric.buildService(EnhancedReviewService.class).create();
+        try {
+            host.get().onStartCommand(null, 0, 1);
+            settle();
+            Dialog entry = currentEntry();
+            entry.getWindow().getDecorView().setVisibility(View.INVISIBLE);
+            app.sendBroadcast(new Intent(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED));
+            settle();
+            assertFalse(entry.isShowing());
+            assertNotSame(entry, currentEntry());
+            assertEquals(due, plan.due());
+        } finally { host.destroy(); }
+    }
+
     @Test public void unavailableAnkiRetriesTheSameRound() throws Exception {
         String run = plan.run();
         cards.offline = true;
@@ -825,6 +878,60 @@ public class ReviewInterruptionTest {
         assertNull(plan.pending());
         assertEquals(1, cards.grades);
         assertEquals("上一轮已完成", plan.status());
+    }
+
+    @Test public void delayedLightGradeIsConfirmedOnceAfterTheServiceReconnects() throws Exception {
+        var popup = lightOverlay();
+        String run = plan.run();
+        cards.delayGradeVisibility = true;
+        cards.finishGrade.countDown();
+        popup.findViewById(R.id.light_text).performClick();
+        ((LinearLayout) popup.findViewById(R.id.ratings)).getChildAt(2).performClick();
+        settle();
+        assertEquals(1, cards.gradeRequests);
+        assertEquals(0, plan.done());
+        assertFalse(popup.isShowing());
+        assertNotNull(new Plan(app).pending());
+        assertTrue(plan.due() > System.currentTimeMillis());
+        service.onUnbind(new Intent());
+        service.onServiceConnected();
+        cards.delayGradeVisibility = false;
+        plan.prefs.edit().putLong(Plan.DUE, System.currentTimeMillis()).apply();
+        settle();
+        assertEquals(run, plan.run());
+        assertEquals(1, plan.done());
+        assertEquals(List.of(1L), plan.remaining());
+        assertNull(plan.pending());
+        assertEquals("", plan.status());
+        assertEquals(1, cards.gradeRequests);
+    }
+
+    @Test public void rejectedGradePreservesQueueAndFetchesAnotherCardAfterBoundedChecks() throws Exception {
+        ReviewPopup popup = openOverlay();
+        String run = plan.run();
+        cards.rejectGrade = true;
+        cards.finishGrade.countDown();
+        popup.findViewById(R.id.reveal).performClick();
+        ((LinearLayout) popup.findViewById(R.id.ratings)).getChildAt(2).performClick();
+        settle();
+        for (int seconds : new int[]{3, 10}) {
+            assertEquals(run, plan.run());
+            assertNotNull(plan.pending());
+            assertTrue(plan.status().contains(seconds + " 秒"));
+            assertEquals(1, cards.gradeRequests);
+            plan.prefs.edit().putLong(Plan.DUE, System.currentTimeMillis()).apply();
+            settle();
+        }
+        settle();
+        assertEquals(run, plan.run());
+        assertEquals("", plan.status());
+        assertEquals(List.of(1L), plan.remaining());
+        assertEquals(1, plan.done());
+        assertNull(plan.pending());
+        assertEquals(0, cards.grades);
+        assertEquals(1, cards.gradeRequests);
+        assertNotSame(popup, ShadowDialog.getLatestDialog());
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
     }
 
     @Test public void returningFromMediaPickerRestoresTheSameWindow() throws Exception {
@@ -882,6 +989,8 @@ public class ReviewInterruptionTest {
         final CountDownLatch grading = new CountDownLatch(1);
         final CountDownLatch finishGrade = new CountDownLatch(1);
         volatile int grades;
+        volatile int gradeRequests;
+        volatile boolean delayGradeVisibility, rejectGrade;
         volatile boolean offline;
         boolean extraDecks;
         int additionalDecks;
@@ -920,7 +1029,7 @@ public class ReviewInterruptionTest {
                 case "/notes/2" -> cursor.addRow(new Object[]{3L, fieldValues == null ? front + "\u001f" + back : fieldValues});
                 case "/models/3" -> cursor.addRow(new Object[]{"Basic", "", fieldNames, 0});
                 case "/notes/2/cards/0" -> cursor.addRow(columns.length == 2
-                        ? new Object[]{4L, grades} : new Object[]{4L, grades, front, back, "Card", 1L});
+                        ? new Object[]{4L, delayGradeVisibility ? 0 : grades} : new Object[]{4L, grades, front, back, "Card", 1L});
                 default -> throw new AssertionError(uri);
             }
             return cursor;
@@ -928,13 +1037,14 @@ public class ReviewInterruptionTest {
 
         @Override public int update(Uri uri, ContentValues values, String selection, String[] args) {
             assertEquals("/schedule", uri.getPath());
+            gradeRequests++;
             grading.countDown();
             try {
                 assertTrue(finishGrade.await(5, TimeUnit.SECONDS));
             } catch (InterruptedException e) {
                 throw new AssertionError(e);
             }
-            grades++;
+            if (!rejectGrade) grades++;
             return 1;
         }
 

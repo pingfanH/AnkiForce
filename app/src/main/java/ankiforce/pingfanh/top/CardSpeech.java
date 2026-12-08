@@ -28,7 +28,7 @@ final class CardSpeech {
         stop();
         completed = done;
         error = failed;
-        if (line == null) { failed.accept("无法读取这段模板的朗读内容。"); return; }
+        if (line == null) { failed.accept(context.getString(R.string.speech_unreadable)); return; }
         pending = () -> speak(line);
         if (ready) { pending.run(); return; }
         if (engine != null) return;
@@ -37,7 +37,7 @@ final class CardSpeech {
             if (status != TextToSpeech.SUCCESS) {
                 engine.shutdown();
                 engine = null;
-                if (error != null) error.accept("无法启动系统语音引擎，请在手机的文字转语音设置中检查。");
+                if (error != null) error.accept(context.getString(R.string.speech_engine_failed));
                 return;
             }
             ready = true;
@@ -48,7 +48,7 @@ final class CardSpeech {
                 }
                 @Override public void onError(String id) {
                     main.post(() -> {
-                        if (id.startsWith(generation + "/") && error != null) error.accept("系统语音引擎未能播放这段朗读。");
+                        if (id.startsWith(generation + "/") && error != null) error.accept(context.getString(R.string.speech_play_failed));
                     });
                 }
             });
@@ -60,7 +60,7 @@ final class CardSpeech {
         pending = null;
         Locale locale = Locale.forLanguageTag(line.language().replace('_', '-'));
         if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
-            error.accept("系统语音引擎缺少 " + line.language() + " 语音包。");
+            error.accept(context.getString(R.string.speech_voice_missing, line.language()));
             return;
         }
         Set<Voice> voices = engine.getVoices();
@@ -78,7 +78,7 @@ final class CardSpeech {
         engine.setSpeechRate(line.speed());
         String html = line.html().replaceAll("(?is)\\[(?:sound|anki:play):[^\\]]*]", "");
         String text = Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT).toString().trim();
-        if (text.isEmpty()) { error.accept("这段朗读没有文字。"); return; }
+        if (text.isEmpty()) { error.accept(context.getString(R.string.speech_empty)); return; }
         int limit = TextToSpeech.getMaxSpeechInputLength();
         int start = 0;
         while (start < text.length()) {
@@ -86,7 +86,7 @@ final class CardSpeech {
             if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) end--;
             lastId = generation + "/" + end;
             if (engine.speak(text.substring(start, end), TextToSpeech.QUEUE_ADD, null, lastId) == TextToSpeech.ERROR) {
-                error.accept("系统语音引擎未能播放这段朗读。");
+                error.accept(context.getString(R.string.speech_play_failed));
                 return;
             }
             start = end;

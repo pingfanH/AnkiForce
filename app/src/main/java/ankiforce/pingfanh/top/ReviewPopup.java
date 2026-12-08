@@ -33,7 +33,7 @@ final class ReviewPopup extends ReviewWindow {
         super(context, R.style.OverlayTheme, windowType, R.layout.review);
         current = card;
         Window window = getWindow();
-        window.setTitle("Anki 背词弹窗");
+        window.setTitle(context.getString(R.string.service_name));
         float density = context.getResources().getDisplayMetrics().density;
         int available = context.getResources().getDisplayMetrics().widthPixels - Math.round(28 * density);
         window.setLayout(Math.min(available, Math.round(480 * density)), WindowManager.LayoutParams.WRAP_CONTENT);

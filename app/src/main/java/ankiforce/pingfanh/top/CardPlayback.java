@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 
 final class CardPlayback {
     private static final Pattern SOUND = Pattern.compile("\\[sound:([^\\]]+)]|\\[anki:play:[qa]:\\d+]", Pattern.CASE_INSENSITIVE);
+    private final Context context;
     private final MediaFiles media;
     private final CardSpeech speech;
     private final BiConsumer<String, Boolean> hint;
@@ -28,6 +29,7 @@ final class CardPlayback {
     private int missingIndex = -1;
 
     CardPlayback(Context context, MediaFiles media, BiConsumer<String, Boolean> hint) {
+        this.context = context;
         this.media = media;
         this.hint = hint;
         speech = new CardSpeech(context);
@@ -40,12 +42,13 @@ final class CardPlayback {
         sounds.clear();
         Matcher tags = SOUND.matcher(face);
         StringBuffer body = new StringBuffer();
+        String playLabel = links ? android.text.TextUtils.htmlEncode(context.getString(R.string.play_recording)) : "";
         while (tags.find()) {
             String file = tags.group(1);
             String link = "ankiforce://replay/" + sounds.size();
             SpeechTags.Line line = file == null ? card.speech().get(tags.group()) : null;
             if (links || file != null || line != null) sounds.add(new Clip(file, line));
-            tags.appendReplacement(body, links ? "<a class='replay-button soundLink' aria-label='播放原声' href='" + link
+            tags.appendReplacement(body, links ? "<a class='replay-button soundLink' aria-label='" + playLabel + "' href='" + link
                     + "'><span><svg viewBox='0 0 32 32' aria-hidden='true'><path d='M8 4v24l20-12z'/></svg></span></a>" : "");
         }
         tags.appendTail(body);
@@ -119,7 +122,7 @@ final class CardPlayback {
         if (closed || request != playback) return;
         stop();
         missingIndex = index;
-        hint.accept("请确认「" + sounds.get(index).file() + "」已同步，可选择媒体文件夹或导入这段录音。", true);
+        hint.accept(context.getString(R.string.recording_missing, sounds.get(index).file()), true);
     }
 
     void stop() {

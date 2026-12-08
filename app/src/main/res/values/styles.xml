@@ -29,6 +29,11 @@
         <item name="android:windowTitleStyle">@android:style/TextAppearance.Material.Title</item>
     </style>
     <style name="LightOverlayTheme" parent="OverlayTheme">
+        <item name="android:colorAccent">@android:color/white</item>
+        <item name="android:colorControlNormal">@android:color/white</item>
+        <item name="colorControlNormal">@android:color/white</item>
+        <item name="android:colorControlHighlight">#33FFFFFF</item>
+        <item name="colorControlHighlight">#33FFFFFF</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowElevation">0dp</item>

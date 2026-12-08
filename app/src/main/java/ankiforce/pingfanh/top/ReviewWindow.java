@@ -11,7 +11,7 @@ import android.widget.LinearLayout;
 import java.util.function.IntConsumer;
 
 abstract class ReviewWindow extends Dialog {
-    static final String[] RATINGS = {"忘记", "困难", "良好", "简单"};
+    static final int[] RATINGS = {R.string.rating_again, R.string.rating_hard, R.string.rating_good, R.string.rating_easy};
     private long focusLostAt = -1;
     private long shownAt;
 
@@ -28,7 +28,8 @@ abstract class ReviewWindow extends Dialog {
         for (int i = 0; i < RATINGS.length; i++) {
             int ease = i + 1;
             Button button = (Button) getLayoutInflater().inflate(R.layout.review_rating, ratings, false);
-            button.setText(context.getString(R.string.rating_interval, RATINGS[i], card.intervals()[i]));
+            String label = context.getString(RATINGS[i]);
+            button.setText(context.getString(R.string.rating_interval, label, ReviewInterval.label(context, card.intervals()[i])));
             button.setOnClickListener(v -> grade.accept(ease));
             ratings.addView(button);
         }

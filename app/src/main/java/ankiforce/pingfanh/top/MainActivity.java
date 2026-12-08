@@ -104,15 +104,13 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         });
         grantWindowAccess = findViewById(R.id.grant_window_access);
         grantWindowAccess.setOnClickListener(v -> {
-            if (needsOverlayPermission()) {
+            if (Access.windowMode(this) == Access.WindowMode.ROOT || Access.rootWindow(this)) {
+                refreshAccess(true);
+            } else if (needsOverlayPermission()) {
                 openOverlaySettings();
-                return;
-            }
-            switch (Access.windowMode(this)) {
-                case AUTO -> chooseWindow();
-                case ACCESSIBILITY -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                case ROOT -> refreshAccess(true);
-            }
+            } else if (Access.windowMode(this) == Access.WindowMode.ACCESSIBILITY)
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            else chooseWindow();
         });
         planEditHint = findViewById(R.id.plan_edit_hint);
         ((TextView) findViewById(R.id.about_version)).setText(getString(R.string.about_version, BuildConfig.VERSION_NAME));
@@ -240,10 +238,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 if ((pressed == now || pressed == deckButton) && deckState != DeckState.READY) {
                     hint = switch (deckState) {
                         case LOADING -> getString(R.string.deck_loading);
-                        case AUTHORIZE -> "请先授权读取 AnkiDroid 牌组";
-                        case INSTALL -> "请先安装 AnkiDroid";
-                        case EMPTY -> "AnkiDroid 中暂无牌组";
-                        default -> "请先重新连接 AnkiDroid";
+                        case AUTHORIZE -> getString(R.string.deck_grant_first);
+                        case INSTALL -> getString(R.string.anki_install_first);
+                        case EMPTY -> getString(R.string.anki_no_decks);
+                        default -> getString(R.string.anki_reconnect_first);
                     };
                 }
                 if (lockHint != null) lockHint.cancel();
@@ -263,14 +261,19 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private void checkUpdate(Button button) {
         button.setEnabled(false);
-        button.setText("正在检查…");
+        button.setText(getString(R.string.update_checking));
         new Thread(() -> {
             ReleaseUpdate.Release latest = null;
-            boolean failed = false;
+            String failure = null;
             try { latest = ReleaseUpdate.latest(); }
-            catch (java.io.IOException | org.json.JSONException e) { failed = true; }
+            catch (java.net.SocketTimeoutException e) { failure = getString(R.string.update_timeout); }
+            catch (java.net.UnknownHostException e) { failure = getString(R.string.update_dns); }
+            catch (java.io.IOException e) {
+                android.util.Log.w("AnkiForce", "Release check failed", e);
+                failure = getString(R.string.update_failed);
+            }
             ReleaseUpdate.Release release = latest;
-            boolean error = failed;
+            String error = failure;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 button.setEnabled(true);
@@ -279,16 +282,16 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.check_update)
                         .setNegativeButton(android.R.string.cancel, null);
                 String url = release == null ? ReleaseUpdate.RELEASES : release.link();
-                if (error) dialog.setMessage("无法读取 GitHub Release，请检查网络或打开发行页。");
-                else if (release == null) dialog.setMessage("暂无正式发布的版本。");
+                if (error != null) dialog.setMessage(error);
+                else if (release == null) dialog.setMessage(R.string.update_no_release);
                 else if (ReleaseUpdate.compare(release.tag(), BuildConfig.VERSION_NAME) > 0)
-                    dialog.setMessage("发现新版本 " + release.tag() + "，当前为 " + BuildConfig.VERSION_NAME + "。");
+                    dialog.setMessage(getString(R.string.update_available, release.tag(), BuildConfig.VERSION_NAME));
                 else {
-                    dialog.setMessage("暂无更新。当前版本 " + BuildConfig.VERSION_NAME + "，最新正式版 " + release.tag() + "。")
+                    dialog.setMessage(getString(R.string.update_current, BuildConfig.VERSION_NAME, release.tag()))
                             .setPositiveButton(android.R.string.ok, null).setNegativeButton(null, null).show();
                     return;
                 }
-                dialog.setPositiveButton(release != null && release.apk() ? "下载 APK" : "打开发行页",
+                dialog.setPositiveButton(release != null && release.apk() ? R.string.download_apk : R.string.open_releases,
                         (d, w) -> openUrl(url)).show();
             });
         }, "release-check").start();
@@ -303,9 +306,10 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private void chooseWindow() {
         CharSequence[] choices = {
-                OptionText.describe(this, "自动选择", R.string.window_auto_summary),
-                OptionText.describe(this, serviceEnabled() ? "无障碍 · 已开启" : "无障碍 · 待开启", R.string.window_access_summary),
-                OptionText.describe(this, Access.root(this) ? "Root · 已获取" : "Root · 待授权", R.string.window_root_summary)};
+                OptionText.describe(this, getString(R.string.select_automatically), R.string.window_auto_summary),
+                OptionText.describe(this, serviceEnabled() ? getString(R.string.accessibility_on) : getString(R.string.accessibility_off), R.string.window_access_summary),
+                OptionText.describe(this, Access.root(this) ? getString(R.string.root_granted) : getString(R.string.root_pending),
+                        Access.root(this) ? rootWindowStatus() : getString(R.string.window_root_summary))};
         Access.WindowMode[] modes = Access.WindowMode.values();
         AlertDialog.Builder builder = new MaterialAlertDialogBuilder(this).setTitle(R.string.drawer_window)
                 .setSingleChoiceItems(choices, Access.windowMode(this).ordinal(), (d, which) -> {
@@ -316,11 +320,38 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                     if (selectedMode == Access.WindowMode.ACCESSIBILITY && !serviceEnabled())
                         startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                     if (selectedMode == Access.WindowMode.ROOT) refreshAccess(true);
-                }).setNegativeButton(android.R.string.cancel, null);
+                }).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.background_reminders, (d, w) -> backgroundSettings());
         if (Access.root(this) && AnkiDroid.installed(this) && plan.pending() == null && !restartInProgress.get())
             builder.setNeutralButton(R.string.restart_anki, (d, w) -> restartAnkiDroid());
         windowDialog = builder.show();
         windowDialog.setOnDismissListener(d -> windowDialog = null);
+    }
+
+    private void backgroundSettings() {
+        boolean exactSetting = Build.VERSION.SDK_INT >= 31;
+        String battery = getString(Access.batteryExempt(this)
+                ? R.string.background_battery_unrestricted : R.string.background_battery_settings);
+        String[] options = exactSetting ? new String[]{
+                getString(ReviewRecovery.exactAllowed(this) ? R.string.background_exact_on : R.string.background_exact_off),
+                battery} : new String[]{battery};
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.background_reminders)
+                .setItems(options, (d, i) -> {
+                    Uri pkg = Uri.parse("package:" + getPackageName());
+                    Intent intent = exactSetting && i == 0
+                            ? new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
+                            : new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                    try { startActivity(intent); }
+                    catch (android.content.ActivityNotFoundException e) {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private String rootWindowStatus() {
+        return getString(R.string.root_window_status,
+                getString(Settings.canDrawOverlays(this) ? R.string.root_overlay_allowed : R.string.root_overlay_pending),
+                getString(Access.batteryExempt(this) ? R.string.root_battery_exempt : R.string.root_battery_pending));
     }
 
     private void showPage(int page) {
@@ -374,23 +405,32 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         render();
         android.content.Context app = getApplicationContext();
         Access.IO.execute(() -> {
-            Access.refresh(app, askRoot);
+            Access.refresh(app, askRoot, retryRoot ? Access.RootWindowSetup.REAPPLY : Access.RootWindowSetup.IF_NEEDED);
             runOnUiThread(() -> {
                 if (isDestroyed() || request != accessRequest) return;
                 checkingAccess = false;
                 render();
+                if (plan.enabled() && Access.root(this) && Access.windowMode(this) != Access.WindowMode.ACCESSIBILITY) {
+                    ReviewRecovery.schedule(this);
+                    ReviewController.route();
+                    ReviewController.wakeConnected();
+                }
                 if (resumed) {
                     EnhancedReviewService.sync(this);
-                    if (retryRoot && !Access.root(this)) Toast.makeText(this, "未获得 Root，请检查超级用户授权。", Toast.LENGTH_LONG).show();
-                    else if (retryRoot && needsOverlayPermission()) openOverlaySettings();
+                    if (retryRoot && !Access.root(this)) Toast.makeText(this, getString(R.string.root_permission_failed), Toast.LENGTH_LONG).show();
+                    else if (retryRoot) {
+                        Toast.makeText(this, rootWindowStatus(), Toast.LENGTH_LONG).show();
+                        if (needsOverlayPermission()) openOverlaySettings();
+                    }
                 }
             });
         });
     }
 
     private boolean needsOverlayPermission() {
-        boolean lightOverlay = lightSelected() && !serviceEnabled() && Access.windowMode(this) == Access.WindowMode.AUTO;
-        return (Access.rootWindow(this) || lightOverlay) && !Settings.canDrawOverlays(this);
+        boolean needsAutoOverlay = Access.windowMode(this) == Access.WindowMode.AUTO && !serviceEnabled()
+                && (lightSelected() || !Access.privileged(this));
+        return (Access.rootWindow(this) || needsAutoOverlay) && !Settings.canDrawOverlays(this);
     }
 
     private boolean lightSelected() {
@@ -414,13 +454,13 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             String result;
             try {
                 if (new Plan(app).pending() != null) {
-                    result = "请先完成当前评分，再重启 AnkiDroid。";
+                    result = getString(R.string.restart_finish_grading);
                 } else {
                     RootMedia.restartAnki(app.getCacheDir());
-                    result = "AnkiDroid 已重启";
+                    result = getString(R.string.anki_restarted);
                 }
             } catch (java.io.IOException e) {
-                result = "重启失败，请确认 AnkiDroid 已安装并允许 AnkiForce 使用 Root。";
+                result = getString(R.string.anki_restart_failed);
             }
             String message = result;
             runOnUiThread(() -> {
@@ -453,6 +493,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (plan.enabled()) EnhancedReviewService.restore(this);
         readLightAloud.setChecked(plan.readLightAloud());
         getContentResolver().registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
                 false, accessibilityChanges);
@@ -529,7 +570,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                     }
                     boolean firstNotice = deckState != DeckState.RETRY;
                     deckState = AnkiDroid.hasPermission(this) ? DeckState.RETRY : DeckState.AUTHORIZE;
-                    deckError = AnkiDroid.explain(e);
+                    deckError = getString(AnkiDroid.explanation(e));
                     setDecks(Collections.emptyList());
                     if (resumed && drawer.isOpen() && firstNotice) Toast.makeText(this, deckError, Toast.LENGTH_LONG).show();
                     pickWhenReady = false;
@@ -571,13 +612,13 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         }
         List<String> names = new ArrayList<>();
         for (AnkiDroid.Deck deck : available) if (selected.contains(deck.id())) names.add(AnkiDroid.shortName(deck.name()));
-        deckButton.setText(names.isEmpty() ? getString(R.string.select_decks) : TextUtils.join("、", names));
+        deckButton.setText(names.isEmpty() ? getString(R.string.select_decks) : TextUtils.join(getString(R.string.deck_name_separator), names));
     }
 
     private void chooseDecks() {
         List<AnkiDroid.Deck> choices = new ArrayList<>(available);
         Set<Long> draft = new LinkedHashSet<>(selected);
-        String[] names = AnkiDroid.choiceLabels(choices.stream().map(AnkiDroid.Deck::name).collect(java.util.stream.Collectors.toList()));
+        String[] names = AnkiDroid.choiceLabels(this, choices.stream().map(AnkiDroid.Deck::name).collect(java.util.stream.Collectors.toList()));
         boolean[] checked = new boolean[choices.size()];
         for (int i = 0; i < choices.size(); i++) {
             checked[i] = draft.contains(choices.get(i).id());
@@ -619,19 +660,20 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         boolean enhanced = Access.privileged(this);
         boolean fallback = serviceEnabled();
         Access.WindowMode windowMode = Access.windowMode(this);
-        boolean lightOverlay = lightSelected() && windowMode == Access.WindowMode.AUTO && Settings.canDrawOverlays(this);
-        accessible = lightOverlay || (enhanced && !needsOverlayPermission()) || (windowMode != Access.WindowMode.ROOT && fallback);
+        boolean autoOverlay = Access.autoOverlay(this);
+        accessible = autoOverlay || (enhanced && !needsOverlayPermission()) || (windowMode != Access.WindowMode.ROOT && fallback);
         String window = switch (windowMode) {
-            case ROOT -> Access.root(this) ? "Root" : "Root · 待授权";
-            case ACCESSIBILITY -> fallback ? "无障碍" : "无障碍 · 待开启";
-            case AUTO -> fallback ? "自动 · 无障碍" : Access.root(this) ? "自动 · Root" : enhanced ? "自动 · 模块" : "自动选择";
+            case ROOT -> Access.root(this) ? "Root" : getString(R.string.root_pending);
+            case ACCESSIBILITY -> fallback ? getString(R.string.accessibility) : getString(R.string.accessibility_off);
+            case AUTO -> fallback ? getString(R.string.auto_accessibility) : Access.root(this) ? getString(R.string.auto_root) : autoOverlay ? getString(R.string.auto_overlay)
+                    : enhanced ? getString(R.string.auto_module) : getString(R.string.select_automatically);
         };
         setDrawerState(overlayAccess, window);
         String source = switch (MediaFiles.source(this)) {
-            case AUTO -> "自动选择";
+            case AUTO -> getString(R.string.select_automatically);
             case MODULE -> "LSPosed";
             case ROOT -> "Root";
-            case FOLDER -> "手动选择";
+            case FOLDER -> getString(R.string.select_manually);
         };
         setDrawerState(mediaFolder, source);
         boolean active = plan.enabled();
@@ -674,9 +716,6 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             });
         }
         String text = plan.status();
-        // Older releases persisted this one-off connection failure as a permanent pause reason.
-        if (text.equals("计划已暂停。无法连接 AnkiDroid，请先在 AnkiDroid 中打开牌组，并确认已启用 API。"))
-            text = "计划已暂停";
         status.removeCallbacks(refreshDueStatus);
         if (active) {
             long due = plan.due();
@@ -688,18 +727,18 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 if (!ReviewController.hasAccessibilityWindow() && !Access.canRunService(this)) {
                     next += "\n" + getString(R.string.review_in_app_hint);
                 }
-            } else if (!accessible) next = "等待开启背词弹窗";
+            } else if (!accessible) next = getString(R.string.waiting_for_overlay);
             else if (plan.light()) {
-                String pattern = DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), DateFormat.is24HourFormat(this) ? "Hms" : "hms");
-                next = "下次提醒 " + DateFormat.format(pattern, due);
-            } else next = "下次复习 " + DateFormat.getTimeFormat(this).format(new Date(due));
-            if (plan.done() > 0) next += " · 已答 " + plan.done() + " / " + plan.roundTarget();
+                String pattern = DateFormat.getBestDateTimePattern(getResources().getConfiguration().getLocales().get(0), DateFormat.is24HourFormat(this) ? "Hms" : "hms");
+                next = getString(R.string.next_reminder, DateFormat.format(pattern, due));
+            } else next = getString(R.string.next_review, DateFormat.getTimeFormat(this).format(new Date(due)));
+            if (plan.done() > 0) next = getString(R.string.round_progress, next, plan.done(), plan.roundTarget());
             text = text.isEmpty() ? next : next + "\n" + text;
         } else if (needsDeck || needsWindow || checkingWindow) {
             String notice = getString(needsDeck || needsWindow ? R.string.plan_needs_permissions : R.string.checking_window_access);
             text = text.isEmpty() ? notice : notice + "\n" + text;
         } else if (text.isEmpty() && deckState != DeckState.RETRY) {
-            text = "计划尚未开启";
+            text = getString(R.string.plan_not_started);
         }
         if (deckState == DeckState.RETRY) text = text.isEmpty() ? deckError : deckError + "\n" + text;
         findViewById(R.id.plan_status_card).setActivated(active);
@@ -712,7 +751,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             Intent download = new Intent(Intent.ACTION_VIEW, Uri.parse("https://ankidroid.org/"));
             try { startActivity(download); }
             catch (android.content.ActivityNotFoundException e) {
-                Toast.makeText(this, "请先安装 AnkiDroid。", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, getString(R.string.anki_install_first), Toast.LENGTH_LONG).show();
             }
         } else if (AnkiDroid.hasPermission(this)) {
             if (fromHome && deckState == DeckState.READY && !plan.enabled()) chooseDecks();
@@ -755,7 +794,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
 
     private void toggle() {
         if (plan.enabled()) {
-            plan.pause("计划已暂停");
+            plan.pause();
             lightGoal.setText(getString(R.string.number, plan.configuredGoal(true)));
             lightIntervalSeconds.setText(getString(R.string.number, plan.lightIntervalSeconds()));
             EnhancedReviewService.sync(this);
@@ -779,7 +818,7 @@ public final class MainActivity extends Activity implements SharedPreferences.On
             int value = Integer.parseInt(input.getText().toString());
             if (value >= 1 && value <= max) return value;
         } catch (NumberFormatException ignored) { }
-        input.setError("请输入 1 到 " + max + " 之间的整数");
+        input.setError(getString(R.string.number_out_of_range, max));
         return 0;
     }
 }

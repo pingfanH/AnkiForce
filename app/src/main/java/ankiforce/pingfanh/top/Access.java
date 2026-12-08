@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.app.AppOpsManager;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.net.Uri;
 import android.os.Environment;
@@ -20,6 +21,7 @@ final class Access {
     static SharedPreferences state(Context c) { return c.getSharedPreferences("capabilities", Context.MODE_PRIVATE); }
     static boolean root(Context c) { return state(c).getBoolean("root", false); }
     enum WindowMode { AUTO, ACCESSIBILITY, ROOT }
+    enum RootWindowSetup { SKIP, IF_NEEDED, REAPPLY }
     static WindowMode windowMode(Context c) {
         return WindowMode.valueOf(state(c).getString("window_mode", WindowMode.AUTO.name()));
     }
@@ -45,24 +47,40 @@ final class Access {
     }
 
     @SuppressWarnings("deprecation")
-    private static void prepareRootOverlay(Context c, SharedPreferences prefs) {
-        if (windowMode(c) == WindowMode.ACCESSIBILITY || prefs.getBoolean("root_overlay_checked", false)) return;
-        // Configure an existing Root installation once. Later changes in Android settings are authoritative.
-        if (!Settings.canDrawOverlays(c) && c.getSystemService(AppOpsManager.class).checkOpNoThrow(
-                AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, android.os.Process.myUid(), c.getPackageName())
-                == AppOpsManager.MODE_DEFAULT) {
-            try { RootMedia.allowReviewOverlay(c.getCacheDir()); } catch (IOException ignored) { }
+    static void prepareRootWindow(Context c, RootWindowSetup setup) {
+        if (setup == RootWindowSetup.SKIP || windowMode(c) == WindowMode.ACCESSIBILITY) return;
+        SharedPreferences prefs = state(c);
+        boolean reapply = setup == RootWindowSetup.REAPPLY;
+        if (reapply || !prefs.getBoolean("root_overlay_configured", false)) {
+            if (!Settings.canDrawOverlays(c) && (reapply || c.getSystemService(AppOpsManager.class).checkOpNoThrow(
+                    AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, android.os.Process.myUid(), c.getPackageName())
+                    == AppOpsManager.MODE_DEFAULT)) {
+                try { RootMedia.allowReviewOverlay(c.getCacheDir()); } catch (IOException ignored) { }
+            }
+            if (Settings.canDrawOverlays(c)) prefs.edit().putBoolean("root_overlay_configured", true).apply();
         }
-        prefs.edit().putBoolean("root_overlay_checked", true).apply();
+        if (windowMode(c) != WindowMode.ACCESSIBILITY && (reapply || !prefs.getBoolean("root_battery_configured", false))) {
+            if (!batteryExempt(c)) {
+                try { RootMedia.allowBackgroundReview(c.getCacheDir()); } catch (IOException ignored) { }
+            }
+            if (batteryExempt(c)) prefs.edit().putBoolean("root_battery_configured", true).apply();
+        }
     }
 
-    // A light reminder always needs a real overlay so the app underneath stays interactive.
+    static boolean batteryExempt(Context c) {
+        return c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName());
+    }
+
+    static boolean autoOverlay(Context c) {
+        return windowMode(c) == WindowMode.AUTO && Settings.canDrawOverlays(c);
+    }
+
     static boolean serviceOverlay(Context c) {
-        return rootWindow(c) || (new Plan(c).light() && windowMode(c) == WindowMode.AUTO);
+        return autoOverlay(c) || rootWindow(c) || (new Plan(c).light() && windowMode(c) == WindowMode.AUTO);
     }
 
     static boolean canRunService(Context c) {
-        return privileged(c) || (new Plan(c).light() && windowMode(c) == WindowMode.AUTO && Settings.canDrawOverlays(c));
+        return privileged(c) || autoOverlay(c);
     }
 
     static boolean usesRoot(Context c) {
@@ -77,7 +95,7 @@ final class Access {
         };
     }
 
-    static void refresh(Context c, boolean requestRoot) {
+    static void refresh(Context c, boolean requestRoot, RootWindowSetup setup) {
         ModuleMedia.probe(c, true);
         SharedPreferences prefs = state(c);
         prefs.edit().putBoolean("module", ModuleMedia.active()).apply();
@@ -91,7 +109,7 @@ final class Access {
             edit.putBoolean("root", allowed);
             String path = null;
             if (allowed) {
-                prepareRootOverlay(c, prefs);
+                prepareRootWindow(c, setup);
                 try { path = discover(c); } catch (IOException | PackageManager.NameNotFoundException ignored) { }
             }
             if (path == null) edit.remove("media"); else edit.putString("media", path);

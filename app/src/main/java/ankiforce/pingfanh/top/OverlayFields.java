@@ -79,10 +79,10 @@ final class OverlayFields {
         return null;
     }
 
-    static String preview(String html) {
+    static String preview(Context context, String html) {
         String value = VocabularyText.text(html.replaceAll("(?i)\\[sound:([^\\]]+)\\]", "$1")
-                .replaceAll("(?i)<img\\b[^>]*>", "［图片］"));
-        if (value.isEmpty()) return "（空）";
+                .replaceAll("(?i)<img\\b[^>]*>", context.getString(R.string.field_image)));
+        if (value.isEmpty()) return context.getString(R.string.field_empty);
         return value.codePointCount(0, value.length()) <= 96 ? value : value.substring(0, value.offsetByCodePoints(0, 96)) + "…";
     }
 

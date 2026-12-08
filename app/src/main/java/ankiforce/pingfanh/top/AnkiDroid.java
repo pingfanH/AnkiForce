@@ -55,7 +55,7 @@ final class AnkiDroid {
         return separator < 0 ? name : name.substring(separator + 2).trim();
     }
 
-    static String[] choiceLabels(List<String> paths) {
+    static String[] choiceLabels(Context context, List<String> paths) {
         Map<String, Integer> counts = new HashMap<>();
         for (String path : paths) counts.merge(shortName(path), 1, Integer::sum);
         String[] labels = new String[paths.size()];
@@ -64,7 +64,7 @@ final class AnkiDroid {
             String leaf = shortName(path);
             int parent = path.lastIndexOf("::");
             labels[i] = parent >= 0 && counts.get(leaf) > 1
-                    ? leaf + "（" + path.substring(0, parent).replace("::", " › ") + "）" : leaf;
+                    ? context.getString(R.string.deck_parent_label, leaf, path.substring(0, parent).replace("::", " › ")) : leaf;
         }
         return labels;
     }
@@ -83,12 +83,14 @@ final class AnkiDroid {
                 Map<String, String> fields, long modelId, boolean cloze, List<Long> deckLineage) {}
 
     static final class Problem extends RuntimeException {
-        Problem(String message) { super(message); }
+        final int message;
+        Problem(int message) { this.message = message; }
     }
 
     static final class Unavailable extends RuntimeException {
-        Unavailable() { this("暂时无法连接 AnkiDroid"); }
-        Unavailable(String message) { super(message); }
+        Unavailable() { this(R.string.anki_unavailable); }
+        final int message;
+        Unavailable(int message) { this.message = message; }
     }
 
     AnkiDroid(Context context) {
@@ -135,7 +137,7 @@ final class AnkiDroid {
     private Unavailable connectionFailure() {
         try {
             if ((packages.getApplicationInfo(PACKAGE, 0).flags & ApplicationInfo.FLAG_STOPPED) != 0)
-                return new Unavailable("AnkiDroid 处于停止状态，可打开一次 AnkiDroid 以恢复连接");
+                return new Unavailable(R.string.anki_stopped);
         } catch (PackageManager.NameNotFoundException ignored) { }
         return new Unavailable();
     }
@@ -156,7 +158,7 @@ final class AnkiDroid {
                 BASE.getAuthority(), PackageManager.MATCH_DISABLED_COMPONENTS);
         if (provider != null && packages.getComponentEnabledSetting(new ComponentName(provider.packageName, provider.name))
                 == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
-            throw new Problem("AnkiDroid 的 API 已关闭。请在 AnkiDroid 的「设置 → 高级」中启用 API 后返回。");
+            throw new Problem(R.string.anki_api_off);
         }
         long now = SystemClock.elapsedRealtime();
         if (Access.root(app) && now >= nextRootWakeAt) {
@@ -211,7 +213,7 @@ final class AnkiDroid {
                             new String[]{"mid", "flds"}, null, null)) {
                         if (sample.moveToFirst() && sample.getLong(0) == mid) {
                             for (String value : sample.getString(1).split("\u001f", -1))
-                                examples.add(OverlayFields.preview(value));
+                                examples.add(OverlayFields.preview(app, value));
                         }
                     }
                     types.add(new NoteType(mid, c.getString(1), Arrays.asList(c.getString(2).split("\u001f", -1)), examples));
@@ -247,7 +249,7 @@ final class AnkiDroid {
                 }
             }
         } catch (JSONException e) {
-            throw new Problem("无法读取 AnkiDroid 的牌组待学数量。");
+            throw new Problem(R.string.anki_due_count_failed);
         }
         return names;
     }
@@ -261,7 +263,7 @@ final class AnkiDroid {
         Map<Long, String> names = deckNames(client, counts);
         if (remaining == null) {
             List<Long> order = DeckOrder.groups(chosen, names, random);
-            if (order.isEmpty()) throw new Problem("所选牌组已删除，请重新选择牌组。");
+            if (order.isEmpty()) throw new Problem(R.string.anki_decks_deleted);
             // A learning-ahead card can be immediately available even with a zero due count.
             for (long id : order) {
                 if (counts.getOrDefault(id, 0) > 0) continue;
@@ -285,11 +287,11 @@ final class AnkiDroid {
             ord = c.getInt(1);
             try {
                 JSONArray times = new JSONArray(c.getString(2));
-                if (times.length() != 4) throw new Problem("请使用 AnkiDroid 2.25.3 或更新版本的调度器。");
+                if (times.length() != 4) throw new Problem(R.string.anki_scheduler_too_old);
                 intervals = new String[4];
                 for (int i = 0; i < 4; i++) intervals[i] = times.optString(i);
             } catch (org.json.JSONException e) {
-                throw new Problem("无法读取 AnkiDroid 的评分选项。");
+                throw new Problem(R.string.anki_rating_failed);
             }
         }
         return readCard(client, new CardKey(note, ord, 0, 0), deckId, names, intervals);
@@ -301,7 +303,7 @@ final class AnkiDroid {
 
     private Card previous(ContentProviderClient client, CardKey key) {
         Card card = readCard(client, key, 0, deckNames(client, null), new String[0]);
-        if (card.key().id() != key.id()) throw new Problem("上一张卡已被替换。");
+        if (card.key().id() != key.id()) throw new Problem(R.string.anki_previous_changed);
         return card;
     }
 
@@ -311,7 +313,7 @@ final class AnkiDroid {
         long mid;
         String values;
         try (Cursor c = query(client, Uri.withAppendedPath(NOTES, Long.toString(note)), new String[]{"mid", "flds"}, null, null)) {
-            if (!c.moveToFirst()) throw new Problem("笔记已更改，请重新取卡。");
+            if (!c.moveToFirst()) throw new Problem(R.string.anki_note_changed);
             mid = c.getLong(0);
             values = c.getString(1);
         }
@@ -319,7 +321,7 @@ final class AnkiDroid {
         boolean cloze;
         Uri model = Uri.withAppendedPath(MODELS, Long.toString(mid));
         try (Cursor c = query(client, model, new String[]{"name", "css", "field_names", "type"}, null, null)) {
-            if (!c.moveToFirst()) throw new Problem("无法读取这张卡的笔记类型。");
+            if (!c.moveToFirst()) throw new Problem(R.string.anki_note_type_failed);
             name = c.getString(0);
             css = c.getString(1);
             fields = c.getString(2);
@@ -327,7 +329,7 @@ final class AnkiDroid {
         }
         String[] columns = {"_id", "reps", "question", "answer", "card_name", "deck_id"};
         try (Cursor c = query(client, address.uri(), columns, null, null)) {
-            if (!c.moveToFirst()) throw new Problem("这张卡已更改，请重新开始复习。");
+            if (!c.moveToFirst()) throw new Problem(R.string.anki_card_changed);
             CardKey key = new CardKey(note, ord, c.getLong(0), c.getInt(1));
             long actualDeck = c.getLong(5);
             String deckName = names.getOrDefault(actualDeck, names.get(deckId));
@@ -375,12 +377,14 @@ final class AnkiDroid {
         return now != null && now.id() == key.id() && now.reps() > key.reps();
     }
 
-    boolean grade(CardKey key, int ease, long millis) {
+    enum GradeResult { CONFIRMED, STALE_CARD, AWAITING_CONFIRMATION }
+
+    GradeResult grade(CardKey key, int ease, long millis) {
         return withProvider(false, client -> grade(client, key, ease, millis));
     }
 
-    private boolean grade(ContentProviderClient client, CardKey key, int ease, long millis) {
-        if (!key.equals(current(client, key))) return false;
+    private GradeResult grade(ContentProviderClient client, CardKey key, int ease, long millis) {
+        if (!key.equals(current(client, key))) return GradeResult.STALE_CARD;
         ContentValues values = new ContentValues();
         values.put("note_id", key.note());
         values.put("ord", key.ord());
@@ -393,14 +397,14 @@ final class AnkiDroid {
             throw new Unavailable();
         }
         // The provider can return an updated row even when its scheduler rejects the answer.
-        if (!advanced(client, key)) throw new Problem("AnkiDroid 未确认本次评分，请在原牌组中查看后重新开启计划。");
-        return true;
+        return advanced(client, key) ? GradeResult.CONFIRMED : GradeResult.AWAITING_CONFIRMATION;
     }
 
-    static String explain(RuntimeException error) {
-        if (error instanceof Problem || error instanceof Unavailable) return error.getMessage();
-        if (error instanceof SecurityException) return "请允许访问 AnkiDroid 数据库，并在 AnkiDroid 设置中启用 API。";
-        if (error instanceof UnsupportedOperationException) return "请将 AnkiDroid 更新至 2.25.3 或更新版本。";
-        return "无法读取或更新卡片。请打开 AnkiDroid 确认牌组可用，再重新开启计划。";
+    static int explanation(RuntimeException error) {
+        if (error instanceof Problem problem) return problem.message;
+        if (error instanceof Unavailable unavailable) return unavailable.message;
+        if (error instanceof SecurityException) return R.string.anki_database_permission;
+        if (error instanceof UnsupportedOperationException) return R.string.anki_update_required;
+        return R.string.anki_card_failed;
     }
 }

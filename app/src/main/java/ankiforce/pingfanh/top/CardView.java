@@ -107,7 +107,7 @@ final class CardView {
         replayWhenLoaded = -1;
         String body = playback.prepare(card, answer ? card.back() : card.front(), true);
         if (playback.hasRecording() && !MediaFiles.connected(web.getContext())) {
-            hint.accept("选择 collection.media 文件夹或导入录音，即可在这里播放。", true);
+            hint.accept(web.getContext().getString(R.string.recording_folder_hint), true);
         } else hint.accept("", false);
         boolean dark = (web.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
