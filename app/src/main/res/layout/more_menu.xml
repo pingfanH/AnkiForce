@@ -6,6 +6,7 @@
         <com.google.android.material.textview.MaterialTextView style="@style/DrawerTitle" android:text="@string/more" />
         <com.google.android.material.button.MaterialButton android:id="@+id/anki_access" style="@style/DrawerRow" app:icon="@drawable/ic_deck" android:text="@string/drawer_decks" />
         <com.google.android.material.button.MaterialButton android:id="@+id/overlay_access" style="@style/DrawerRow" app:icon="@drawable/ic_review_card" android:text="@string/drawer_window" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/edit_overlay" style="@style/DrawerRow" app:icon="@drawable/ic_light_entry" android:text="@string/edit_overlay" />
         <com.google.android.material.button.MaterialButton android:id="@+id/media_folder" style="@style/DrawerRow" app:icon="@drawable/ic_folder" android:text="@string/drawer_media" />
         <com.google.android.material.button.MaterialButton android:id="@+id/nav_about" style="@style/DrawerRow" app:icon="@drawable/ic_info" android:text="@string/about" />
     </LinearLayout>

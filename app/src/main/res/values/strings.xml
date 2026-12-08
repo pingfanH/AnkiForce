@@ -17,6 +17,8 @@
     <string name="deck_permission_title">需要访问 AnkiDroid 牌组</string>
     <string name="deck_permission_settings">请在本应用的「权限」或「权限管理」中允许「读取并写入 AnkiDroid 数据库」，然后返回。AnkiForce 用这项权限读取牌组并保存评分。</string>
     <string name="open_settings">打开设置</string>
+    <string name="open_anki">打开 AnkiDroid</string>
+    <string name="anki_open_manually">请从桌面打开 AnkiDroid，等牌组列表出现后返回。</string>
     <string name="deck_retry">读取失败 · 点按重试</string>
     <string name="restart_anki">重启 AnkiDroid</string>
     <string name="deck">单词牌组</string>
@@ -58,7 +60,9 @@
     <string name="about_summary">查看版本、作者和 GitHub 仓库</string>
     <string name="window_auto_summary">优先使用已开启的无障碍服务</string>
     <string name="window_access_summary">在当前应用上方显示卡片</string>
-    <string name="window_root_summary">使用 Root 打开复习窗口</string>
+    <string name="window_root_summary">用 Root 配置跨应用弹窗，断线时在后台唤醒 AnkiDroid</string>
+    <string name="allow_review_overlay">允许跨应用显示背词卡</string>
+    <string name="review_overlay_unavailable">跨应用弹窗未能显示，请检查 AnkiForce 的「显示在其他应用上层」权限。</string>
     <string name="media_auto_summary">依次尝试 LSPosed 和 Root</string>
     <string name="media_module_summary">通过 AnkiDroid 模块读取媒体</string>
     <string name="media_root_summary">用 Root 查找并读取媒体目录</string>
@@ -67,7 +71,10 @@
     <string name="about">关于</string>
     <string name="back_to_home">返回首页</string>
     <string name="about_version">版本 %1$s</string>
-    <string name="about_author">作者　pingfanh（@pingfanH）</string>
+    <string name="about_author">作者</string>
+    <string name="author_name" translatable="false">pingfanh</string>
+    <string name="open_author_profile">打开作者 pingfanh 的 GitHub 主页</string>
+    <string name="author_url" translatable="false">https://github.com/pingfanH</string>
     <string name="about_github">GitHub · pingfanH/AnkiForce</string>
     <string name="github_url" translatable="false">https://github.com/pingfanH/AnkiForce</string>
     <string name="about_description">配合 AnkiDroid 定时复习所选牌组，评分和下次复习时间由 AnkiDroid 保存。</string>
@@ -78,4 +85,34 @@
     <string name="enable_review_service">开启背词无障碍服务</string>
     <string name="grant_window_root">授予背词弹窗 Root 权限</string>
     <string name="pause_to_edit">要修改计划，请先点「暂停计划」。</string>
+    <string name="reminder_mode">提醒方式</string>
+    <string name="force_review">强制弹窗</string>
+    <string name="light_review">轻提示</string>
+    <string name="light_hint">点单词翻面，长按朗读。点侧边图标可展开或收起词条。</string>
+    <string name="light_entry">开始不限时复习</string>
+    <string name="light_collapse">收起并暂停本次复习</string>
+    <string name="light_answer">答案</string>
+    <string name="light_original">原卡</string>
+    <string name="light_grade_interval">%1$s，复习间隔 %2$s</string>
+    <string name="light_autoplay">默认自动朗读正面和背面</string>
+    <string name="read_aloud">朗读</string>
+    <string name="edit_overlay">编辑悬浮窗</string>
+    <string name="edit_overlay_summary">按牌组选择轻提示字段</string>
+    <string name="overlay_deck">牌组</string>
+    <string name="overlay_model">笔记类型</string>
+    <string name="overlay_front">正面字段</string>
+    <string name="overlay_back">背面字段</string>
+    <string name="overlay_auto">默认显示</string>
+    <string name="overlay_fields_empty">所选字段无文字</string>
+    <string name="overlay_no_cards">这个牌组暂无笔记</string>
+    <string name="overlay_voice">语音字段</string>
+    <string name="light_replay">重听发音</string>
+    <string name="check_update">检查更新</string>
+    <string name="light_count">每轮张数</string>
+    <string name="light_duration">停留时间（秒）</string>
+    <string name="light_interval_seconds">提醒间隔（秒）</string>
+    <string name="front_voice">正面显示语音</string>
+    <string name="back_voice">背面显示语音</string>
+    <string name="front_autoplay">显示正面时自动播放</string>
+    <string name="back_autoplay">显示背面时自动播放</string>
 </resources>

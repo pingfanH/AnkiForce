@@ -2,6 +2,7 @@ package ankiforce.pingfanh.top;
 
 import android.content.ContextWrapper;
 import android.app.Activity;
+import android.app.Dialog;
 import android.app.PendingIntent;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
@@ -16,11 +17,18 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.ResultReceiver;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.hardware.display.DisplayManager;
+import android.view.Display;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Toast;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.IntConsumer;
 import java.util.List;
 
 final class ReviewController extends ContextWrapper implements SharedPreferences.OnSharedPreferenceChangeListener {
@@ -63,8 +71,9 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
 
     static void route() {
         ReviewController next = null;
-        if (activity != null && ((ScheduledReviewActivity) activity.getBaseContext()).canHostReview()) next = activity;
-        else if (hasAccessibilityWindow()) next = accessibility;
+        if (hasAccessibilityWindow()) next = accessibility;
+        else if (enhanced != null && Access.serviceOverlay(enhanced)) next = enhanced;
+        else if (activity != null && ((ScheduledReviewActivity) activity.getBaseContext()).canHostReview()) next = activity;
         else if (enhanced != null && Access.privileged(enhanced)) next = enhanced;
         if (activity != null && next != activity) activity.finishActivityHost();
         if (active == next) return;
@@ -75,7 +84,8 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         active = next;
         if (next != null) next.connect();
     }
-    private ReviewPopup popup;
+    private ReviewWindow popup;
+    private Dialog lightEntry;
 
     private void connect() {
         if (connected) return;
@@ -136,8 +146,17 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         }
         long delay = plan.due() - System.currentTimeMillis();
         if (delay > 0) {
-            hide();
+            hideCard();
             finishActivityHost();
+            if (plan.light() && !(getBaseContext() instanceof Activity)) {
+                if (unlocked()) {
+                    if (!showLightEntry()) delay = Math.min(delay, 15_000);
+                } else {
+                    dismissLightEntry();
+                    // Some devices finish unlocking after delivering USER_PRESENT.
+                    if (getSystemService(PowerManager.class).isInteractive()) delay = Math.min(delay, 5_000);
+                }
+            } else dismissLightEntry();
             main.postDelayed(timer, delay);
             return;
         }
@@ -199,28 +218,121 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
                 toast(plan.status());
             } else {
                 plan.saveQueue(draw.remaining());
-                if (this == enhanced) requestEntry();
+                if (this == enhanced && !Access.serviceOverlay(this)) requestEntry();
                 else show(draw.card());
             }
         });
     }
 
-    private void show(AnkiDroid.Card card) {
-        boolean inActivity = getBaseContext() instanceof Activity;
-        int type = inActivity ? WindowManager.LayoutParams.TYPE_APPLICATION : WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
+    private int windowType() {
+        if (getBaseContext() instanceof Activity) return WindowManager.LayoutParams.TYPE_APPLICATION;
+        return this == enhanced ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
+    }
+
+    private Context windowContext(int type) {
         Context visual = getBaseContext();
+        if (type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
+            if (!Settings.canDrawOverlays(this)) return null;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Display display = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+                if (display == null) return null;
+                return visual.createDisplayContext(display).createWindowContext(type, null);
+            }
+        }
+        return visual;
+    }
+
+    private boolean showLightEntry() {
+        if (lightEntry != null) {
+            if (lightEntry.isShowing() && lightEntry.getWindow().getDecorView().isAttachedToWindow()) return true;
+            dismissLightEntry();
+        }
+        int type = windowType();
+        Context visual = windowContext(type);
+        if (visual == null) return false;
+        int size = visual.getResources().getDimensionPixelSize(R.dimen.light_handle_size);
+        Dialog entry = new Dialog(visual, R.style.LightOverlayTheme) {
+            final LightOverlayPosition position = new LightOverlayPosition(getWindow(), null, null);
+
+            @Override public void show() {
+                position.resize(size, size);
+                super.show();
+            }
+
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                return position.dispatch(event, super::dispatchTouchEvent);
+            }
+        };
+        entry.setCancelable(false);
+        entry.setContentView(R.layout.light_entry);
+        Window window = entry.getWindow();
+        window.setType(type);
+        window.setTitle(getString(R.string.light_entry));
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        window.setBackgroundDrawableResource(R.drawable.light_strip);
+        entry.findViewById(R.id.light_entry).setOnClickListener(v -> {
+            if (!connected || lightEntry != entry || !plan.light() || !unlocked()) return;
+            if (plan.manualLight() && plan.due() <= System.currentTimeMillis() && plan.pending() == null) {
+                plan.deferReminder();
+            } else plan.now();
+        });
+        window.getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { }
+            @Override public void onViewDetachedFromWindow(View v) { if (lightEntry == entry) wake(); }
+        });
+        entry.setOnDismissListener(dialog -> { if (lightEntry == entry) wake(); });
+        try {
+            entry.show();
+            lightEntry = entry;
+            return true;
+        } catch (WindowManager.BadTokenException | SecurityException e) {
+            return false;
+        }
+    }
+
+    private void dismissLightEntry() {
+        if (lightEntry == null) return;
+        Dialog entry = lightEntry;
+        lightEntry = null;
+        try {
+            entry.dismiss();
+        } catch (IllegalArgumentException e) {
+            if (entry.getWindow().getDecorView().isAttachedToWindow()) throw e;
+        }
+    }
+
+    private void show(AnkiDroid.Card card) {
+        dismissLightEntry();
+        int type = windowType();
+        Context visual = windowContext(type);
+        if (visual == null) {
+            if (!Settings.canDrawOverlays(this)) overlayUnavailable();
+            else retryDueRound("显示屏暂时不可用");
+            return;
+        }
         AnkiDroid.CardKey previous = plan.previous();
-        popup = new ReviewPopup(visual, type, plan, card, media, previous == null ? null : () -> anki.previous(previous),
-                ease -> grade(card, ease, popup.answerMillis()),
-                plan::snooze, () -> openDeck(card), this::chooseMedia);
+        IntConsumer rate = ease -> grade(card, ease, popup.answerMillis());
+        popup = plan.light()
+                ? new LightReviewPopup(visual, type, plan, card, media, rate, plan::deferReminder, () -> openDeck(card))
+                : new ReviewPopup(visual, type, plan, card, media, previous == null ? null : () -> anki.previous(previous),
+                        rate, plan::snooze, () -> openDeck(card), this::chooseMedia);
         popup.setOnDismissListener(dialog -> { if (dialog == popup) wake(); });
         try {
             popup.show();
-            audio.enter();
+            if (!plan.light()) audio.enter();
             popup.showQuestion();
         } catch (WindowManager.BadTokenException | SecurityException e) {
-            fail(inActivity ? "复习页面已关闭，请重新打开本轮复习。" : "请在系统设置中重新开启背词无障碍服务。");
+            if (type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) overlayUnavailable();
+            else fail(getBaseContext() instanceof Activity ? "复习页面已关闭，请重新打开本轮复习。" : "请在系统设置中重新开启背词无障碍服务。");
         }
+    }
+
+    private void overlayUnavailable() {
+        hide();
+        String reason = getString(R.string.review_overlay_unavailable);
+        retryDueRound(reason);
+        toast(reason);
     }
 
     private void finishActivityHost() {
@@ -241,7 +353,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
 
     static void homeVisible(Activity home) {
         wakeConnected();
-        if (active != null && active == enhanced && active.entryDeadline != 0 && active.plan.enabled()
+        if (active != null && active == enhanced && !Access.serviceOverlay(home) && active.entryDeadline != 0 && active.plan.enabled()
                 && active.plan.due() <= System.currentTimeMillis() && active.unlocked()) {
             home.startActivity(ScheduledReviewActivity.intent(home));
         }
@@ -249,17 +361,11 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
 
     private void requestEntry() {
         entryDeadline = SystemClock.elapsedRealtime() + 30_000;
-        if (Access.root(this)) {
-            Access.IO.execute(() -> {
-                try { RootMedia.openReview(getCacheDir()); } catch (java.io.IOException ignored) { }
-            });
-        } else {
-            try { startActivity(ScheduledReviewActivity.intent(this)); } catch (SecurityException ignored) { }
-            hostEntry = PendingIntent.getActivity(this, 2, ScheduledReviewActivity.intent(this),
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_ONE_SHOT);
-            PendingIntent entry = hostEntry;
-            AnkiDroid.IO.execute(() -> ModuleMedia.showWhenAnkiVisible(entry));
-        }
+        try { startActivity(ScheduledReviewActivity.intent(this)); } catch (SecurityException ignored) { }
+        hostEntry = PendingIntent.getActivity(this, 2, ScheduledReviewActivity.intent(this),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_ONE_SHOT);
+        PendingIntent entry = hostEntry;
+        AnkiDroid.IO.execute(() -> ModuleMedia.showWhenAnkiVisible(entry));
     }
 
     private void cancelEntry() {
@@ -271,7 +377,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     }
 
     private final class MediaPick extends ResultReceiver implements Runnable {
-        final ReviewPopup target = popup;
+        final ReviewWindow target = popup;
         final String run = plan.run();
 
         MediaPick() { super(main); }
@@ -335,7 +441,11 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
             mediaPick.clear();
             if (active != null) active.hide();
         }
-        home.startActivity(ScheduledReviewActivity.fromHome(home));
+        if (new Plan(home).light() || Access.serviceOverlay(home) || hasAccessibilityWindow()) {
+            EnhancedReviewService.sync(home);
+            route();
+            wakeConnected();
+        } else home.startActivity(ScheduledReviewActivity.fromHome(home));
     }
 
     private void grade(AnkiDroid.Card card, int ease, long millis) {
@@ -357,7 +467,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
         dismissCard();
         if (plan.settle(confirmed)) {
             audio.leave();
-            toast("本轮复习已完成");
+            if (!plan.manualLight()) toast("本轮复习已完成");
         }
     }
 
@@ -388,14 +498,20 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
                 main.post(() -> {
                     if (generation != token) return;
                     busy = false;
-                    if (connected && run.equals(plan.run())) success.accept(result);
+                    if (connected && run.equals(plan.run())) {
+                        plan.ankiConnected();
+                        success.accept(result);
+                    }
                     wake();
                 });
             } catch (RuntimeException e) {
                 main.post(() -> {
                     if (generation != token) return;
                     busy = false;
-                    if (connected && run.equals(plan.run())) fail(AnkiDroid.explain(e));
+                    if (connected && run.equals(plan.run())) {
+                        hide();
+                        toast(plan.handleAnkiFailure(e));
+                    }
                     wake();
                 });
             }
@@ -403,6 +519,11 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     }
 
     private void hide() {
+        dismissLightEntry();
+        hideCard();
+    }
+
+    private void hideCard() {
         cancelEntry();
         dismissCard();
         if (audio != null) audio.leave();
@@ -424,6 +545,7 @@ final class ReviewController extends ContextWrapper implements SharedPreferences
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
 
     void configurationChanged() {
+        dismissLightEntry();
         dismissCard();
         wake();
     }

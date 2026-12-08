@@ -1,13 +1,19 @@
 package ankiforce.pingfanh.top;
 
 import android.content.ComponentName;
+import android.content.ContentProviderClient;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabaseLockedException;
+import android.database.sqlite.SQLiteTableLockedException;
 import android.net.Uri;
+import android.os.RemoteException;
+import android.os.SystemClock;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONException;
@@ -15,9 +21,11 @@ import org.json.JSONException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,10 +40,36 @@ final class AnkiDroid {
     private static final Uri NOTES = Uri.withAppendedPath(BASE, "notes");
     private static final Uri MODELS = Uri.withAppendedPath(BASE, "models");
     private final ContentResolver resolver;
+    private final PackageManager packages;
+    private final Context app;
+    // All deck, card and grade calls share IO, including calls from different review hosts.
+    private static long nextRootWakeAt;
 
     record Deck(long id, String name) {
         @Override public String toString() { return name; }
     }
+
+    static String shortName(String name) {
+        if (name == null) return "";
+        int separator = name.lastIndexOf("::");
+        return separator < 0 ? name : name.substring(separator + 2).trim();
+    }
+
+    static String[] choiceLabels(List<String> paths) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (String path : paths) counts.merge(shortName(path), 1, Integer::sum);
+        String[] labels = new String[paths.size()];
+        for (int i = 0; i < paths.size(); i++) {
+            String path = paths.get(i);
+            String leaf = shortName(path);
+            int parent = path.lastIndexOf("::");
+            labels[i] = parent >= 0 && counts.get(leaf) > 1
+                    ? leaf + "（" + path.substring(0, parent).replace("::", " › ") + "）" : leaf;
+        }
+        return labels;
+    }
+
+    record NoteType(long id, String name, List<String> fields, List<String> examples) {}
 
     record CardKey(long note, int ord, long id, int reps) {
         Uri uri() {
@@ -45,13 +79,23 @@ final class AnkiDroid {
     }
 
     record Card(CardKey key, long sourceDeck, String deckName, String modelName, String templateName,
-                String css, String front, String back, String[] intervals, boolean autoplay, Map<String, SpeechTags.Line> speech) {}
+                String css, String front, String back, String[] intervals, boolean autoplay, Map<String, SpeechTags.Line> speech,
+                Map<String, String> fields, long modelId, boolean cloze, List<Long> deckLineage) {}
 
     static final class Problem extends RuntimeException {
         Problem(String message) { super(message); }
     }
 
-    AnkiDroid(Context context) { resolver = context.getContentResolver(); }
+    static final class Unavailable extends RuntimeException {
+        Unavailable() { this("暂时无法连接 AnkiDroid"); }
+        Unavailable(String message) { super(message); }
+    }
+
+    AnkiDroid(Context context) {
+        app = context.getApplicationContext();
+        resolver = context.getContentResolver();
+        packages = context.getPackageManager();
+    }
 
     static boolean hasPermission(Context context) {
         return context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED;
@@ -72,20 +116,70 @@ final class AnkiDroid {
                 .putExtra("deckId", deckId);
     }
 
-    private Cursor query(Uri uri, String[] columns, String selection, String[] args) {
-        Cursor cursor = resolver.query(uri, columns, selection, args, null);
-        if (cursor == null) throw new Problem("无法连接 AnkiDroid，请先在 AnkiDroid 中打开牌组，并确认已启用 API。");
-        return cursor;
+    // Hold one provider reference until the whole operation, including grade confirmation, finishes.
+    private <T> T withProvider(boolean readOnly, Function<ContentProviderClient, T> operation) {
+        for (int attempt = 0; ; attempt++) {
+            boolean started = false;
+            try (ContentProviderClient client = resolver.acquireUnstableContentProviderClient(BASE)) {
+                if (client == null) throw new Unavailable();
+                started = true;
+                return operation.apply(client);
+            } catch (Unavailable | SQLiteDatabaseLockedException | SQLiteTableLockedException e) {
+                // Once a grade has started, only the persisted grade journal may reconcile it.
+                if (attempt == 1 || (started && !readOnly)) throw connectionFailure();
+                wakeProvider();
+            }
+        }
+    }
+
+    private Unavailable connectionFailure() {
+        try {
+            if ((packages.getApplicationInfo(PACKAGE, 0).flags & ApplicationInfo.FLAG_STOPPED) != 0)
+                return new Unavailable("AnkiDroid 处于停止状态，可打开一次 AnkiDroid 以恢复连接");
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        return new Unavailable();
+    }
+
+    private Cursor query(ContentProviderClient client, Uri uri, String[] columns, String selection, String[] args) {
+        try {
+            Cursor cursor = client.query(uri, columns, selection, args, null);
+            if (cursor == null) throw new Unavailable();
+            return cursor;
+        } catch (RemoteException e) {
+            throw new Unavailable();
+        }
+    }
+
+    private void wakeProvider() {
+        if (!hasPermission(app)) throw new SecurityException(PERMISSION);
+        android.content.pm.ProviderInfo provider = packages.resolveContentProvider(
+                BASE.getAuthority(), PackageManager.MATCH_DISABLED_COMPONENTS);
+        if (provider != null && packages.getComponentEnabledSetting(new ComponentName(provider.packageName, provider.name))
+                == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+            throw new Problem("AnkiDroid 的 API 已关闭。请在 AnkiDroid 的「设置 → 高级」中启用 API 后返回。");
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (Access.root(app) && now >= nextRootWakeAt) {
+            nextRootWakeAt = now + 10_000;
+            try {
+                if (RootMedia.wakeAnki(app.getCacheDir())) return;
+            } catch (java.io.IOException ignored) { }
+        }
+        resolver.getType(DECKS);
     }
 
     List<Deck> decks() {
+        return withProvider(true, this::decks);
+    }
+
+    private List<Deck> decks(ContentProviderClient client) {
         long selected = -1;
-        try (Cursor c = query(Uri.withAppendedPath(BASE, "selected_deck"),
+        try (Cursor c = query(client, Uri.withAppendedPath(BASE, "selected_deck"),
                 new String[]{"deck_id"}, null, null)) {
             if (c.moveToFirst()) selected = c.getLong(0);
         }
         List<Deck> decks = new ArrayList<>();
-        for (Map.Entry<Long, String> entry : deckNames(null).entrySet()) {
+        for (Map.Entry<Long, String> entry : deckNames(client, null).entrySet()) {
             Deck deck = new Deck(entry.getKey(), entry.getValue());
             if (deck.id() == selected) decks.add(0, deck);
             else decks.add(deck);
@@ -93,11 +187,55 @@ final class AnkiDroid {
         return decks;
     }
 
-    private Map<Long, String> deckNames(Map<Long, Integer> counts) {
+    List<NoteType> noteTypes(Deck deck, List<Deck> decks) {
+        List<String> ids = new ArrayList<>();
+        for (Deck entry : decks) {
+            if (entry.id() == deck.id() || entry.name().startsWith(deck.name() + "::")) ids.add(Long.toString(entry.id()));
+        }
+        return withProvider(true, client -> {
+            Map<Long, Long> firstNotes = new HashMap<>();
+            // The notes endpoint takes Anki browser searches and returns null for an empty result.
+            try (Cursor notes = client.query(NOTES, new String[]{"mid", "_id"}, "did:" + String.join(",", ids), null, null)) {
+                if (notes != null) while (notes.moveToNext()) firstNotes.merge(notes.getLong(0), notes.getLong(1), Math::min);
+            } catch (RemoteException e) {
+                throw new Unavailable();
+            }
+            List<NoteType> types = new ArrayList<>();
+            try (Cursor c = query(client, MODELS, new String[]{"_id", "name", "field_names"}, null, null)) {
+                while (c.moveToNext()) {
+                    long mid = c.getLong(0);
+                    Long first = firstNotes.get(mid);
+                    if (first == null) continue;
+                    List<String> examples = new ArrayList<>();
+                    try (Cursor sample = query(client, Uri.withAppendedPath(NOTES, first.toString()),
+                            new String[]{"mid", "flds"}, null, null)) {
+                        if (sample.moveToFirst() && sample.getLong(0) == mid) {
+                            for (String value : sample.getString(1).split("\u001f", -1))
+                                examples.add(OverlayFields.preview(value));
+                        }
+                    }
+                    types.add(new NoteType(mid, c.getString(1), Arrays.asList(c.getString(2).split("\u001f", -1)), examples));
+                }
+            }
+            return types;
+        });
+    }
+
+    static List<Long> deckLineage(long actual, String name, Map<Long, String> names) {
+        List<Long> ids = new ArrayList<>();
+        if (name != null) {
+            names.forEach((id, parent) -> { if (name.startsWith(parent + "::")) ids.add(id); });
+            ids.sort((a, b) -> Integer.compare(names.get(b).length(), names.get(a).length()));
+        }
+        ids.add(0, actual);
+        return ids;
+    }
+
+    private Map<Long, String> deckNames(ContentProviderClient client, Map<Long, Integer> counts) {
         Map<Long, String> names = new LinkedHashMap<>();
         String[] columns = counts == null ? new String[]{"deck_id", "deck_name"}
                 : new String[]{"deck_id", "deck_name", "deck_count"};
-        try (Cursor c = query(DECKS, columns, null, null)) {
+        try (Cursor c = query(client, DECKS, columns, null, null)) {
             while (c.moveToNext()) {
                 long id = c.getLong(0);
                 names.put(id, c.getString(1));
@@ -115,28 +253,32 @@ final class AnkiDroid {
     }
 
     DeckOrder.Draw<Card> next(List<Long> chosen, List<Long> remaining, int requested, boolean random) {
+        return withProvider(true, client -> next(client, chosen, remaining, requested, random));
+    }
+
+    private DeckOrder.Draw<Card> next(ContentProviderClient client, List<Long> chosen, List<Long> remaining, int requested, boolean random) {
         Map<Long, Integer> counts = new HashMap<>();
-        Map<Long, String> names = deckNames(counts);
+        Map<Long, String> names = deckNames(client, counts);
         if (remaining == null) {
             List<Long> order = DeckOrder.groups(chosen, names, random);
             if (order.isEmpty()) throw new Problem("所选牌组已删除，请重新选择牌组。");
             // A learning-ahead card can be immediately available even with a zero due count.
             for (long id : order) {
                 if (counts.getOrDefault(id, 0) > 0) continue;
-                try (Cursor c = query(SCHEDULE, new String[]{"note_id"}, "deckID=?", new String[]{Long.toString(id)})) {
+                try (Cursor c = query(client, SCHEDULE, new String[]{"note_id"}, "deckID=?", new String[]{Long.toString(id)})) {
                     if (c.moveToFirst()) counts.put(id, 1);
                 }
             }
             remaining = DeckOrder.allocate(order, counts, requested);
         }
-        return DeckOrder.draw(remaining, counts, id -> names.containsKey(id) ? nextInDeck(id, names) : null);
+        return DeckOrder.draw(remaining, counts, id -> names.containsKey(id) ? nextInDeck(client, id, names) : null);
     }
 
-    private Card nextInDeck(long deckId, Map<Long, String> names) {
+    private Card nextInDeck(ContentProviderClient client, long deckId, Map<Long, String> names) {
         long note;
         int ord;
         String[] intervals;
-        try (Cursor c = query(SCHEDULE, new String[]{"note_id", "ord", "next_review_times"},
+        try (Cursor c = query(client, SCHEDULE, new String[]{"note_id", "ord", "next_review_times"},
                 "deckID=?", new String[]{Long.toString(deckId)})) {
             if (!c.moveToFirst()) return null;
             note = c.getLong(0);
@@ -150,95 +292,113 @@ final class AnkiDroid {
                 throw new Problem("无法读取 AnkiDroid 的评分选项。");
             }
         }
-        return readCard(new CardKey(note, ord, 0, 0), deckId, names, intervals);
+        return readCard(client, new CardKey(note, ord, 0, 0), deckId, names, intervals);
     }
 
     Card previous(CardKey key) {
-        Card card = readCard(key, 0, deckNames(null), new String[0]);
+        return withProvider(true, client -> previous(client, key));
+    }
+
+    private Card previous(ContentProviderClient client, CardKey key) {
+        Card card = readCard(client, key, 0, deckNames(client, null), new String[0]);
         if (card.key().id() != key.id()) throw new Problem("上一张卡已被替换。");
         return card;
     }
 
-    private Card readCard(CardKey address, long deckId, Map<Long, String> names, String[] intervals) {
+    private Card readCard(ContentProviderClient client, CardKey address, long deckId, Map<Long, String> names, String[] intervals) {
         long note = address.note();
         int ord = address.ord();
         long mid;
         String values;
-        try (Cursor c = query(Uri.withAppendedPath(NOTES, Long.toString(note)), new String[]{"mid", "flds"}, null, null)) {
+        try (Cursor c = query(client, Uri.withAppendedPath(NOTES, Long.toString(note)), new String[]{"mid", "flds"}, null, null)) {
             if (!c.moveToFirst()) throw new Problem("笔记已更改，请重新取卡。");
             mid = c.getLong(0);
             values = c.getString(1);
         }
         String name, css, fields;
-        int templateOrd;
+        boolean cloze;
         Uri model = Uri.withAppendedPath(MODELS, Long.toString(mid));
-        try (Cursor c = query(model, new String[]{"name", "css", "field_names", "type"}, null, null)) {
+        try (Cursor c = query(client, model, new String[]{"name", "css", "field_names", "type"}, null, null)) {
             if (!c.moveToFirst()) throw new Problem("无法读取这张卡的笔记类型。");
             name = c.getString(0);
             css = c.getString(1);
             fields = c.getString(2);
-            templateOrd = c.getInt(3) == 1 ? 0 : ord;
+            cloze = c.getInt(3) == 1;
         }
         String[] columns = {"_id", "reps", "question", "answer", "card_name", "deck_id"};
-        try (Cursor c = query(address.uri(), columns, null, null)) {
+        try (Cursor c = query(client, address.uri(), columns, null, null)) {
             if (!c.moveToFirst()) throw new Problem("这张卡已更改，请重新开始复习。");
             CardKey key = new CardKey(note, ord, c.getLong(0), c.getInt(1));
             long actualDeck = c.getLong(5);
             String deckName = names.getOrDefault(actualDeck, names.get(deckId));
             String front = c.getString(2), back = c.getString(3), template = c.getString(4);
             Map<String, SpeechTags.Line> speech = Collections.emptyMap();
+            String[] keys = fields.split("\u001f", -1), data = values.split("\u001f", -1);
+            Map<String, String> noteFields = new LinkedHashMap<>();
+            for (int i = 0; i < Math.min(keys.length, data.length); i++) noteFields.put(keys[i], data[i]);
             if (front.contains("[anki:play:") || back.contains("[anki:play:")) {
-                String[] keys = fields.split("\u001f", -1), data = values.split("\u001f", -1);
-                Map<String, String> content = new HashMap<>();
-                for (int i = 0; i < Math.min(keys.length, data.length); i++) content.put(keys[i], data[i]);
+                Map<String, String> content = new HashMap<>(noteFields);
                 content.put("Deck", deckName);
                 content.put("Type", name);
                 content.put("Card", template);
                 content.put("FrontSide", front);
-                Uri formats = model.buildUpon().appendPath("templates").appendPath(Integer.toString(templateOrd)).build();
-                try (Cursor fmt = query(formats, new String[]{"question_format", "answer_format"}, null, null)) {
+                Uri formats = model.buildUpon().appendPath("templates").appendPath(Integer.toString(cloze ? 0 : ord)).build();
+                try (Cursor fmt = query(client, formats, new String[]{"question_format", "answer_format"}, null, null)) {
                     if (fmt.moveToFirst()) speech = SpeechTags.resolve(fmt.getString(0), fmt.getString(1), front, back, content, ord);
                 }
             }
-            return new Card(key, deckId, deckName, name, template, css, front, back, intervals, autoplay(actualDeck), speech);
+            return new Card(key, deckId, deckName, name, template, css, front, back, intervals, autoplay(client, actualDeck), speech, noteFields, mid, cloze, deckLineage(actualDeck, deckName, names));
         }
     }
 
-    private boolean autoplay(long deck) {
-        try (Cursor c = query(Uri.withAppendedPath(DECKS, Long.toString(deck)), new String[]{"options"}, null, null)) {
+    private boolean autoplay(ContentProviderClient client, long deck) {
+        try (Cursor c = query(client, Uri.withAppendedPath(DECKS, Long.toString(deck)), new String[]{"options"}, null, null)) {
             return !c.moveToFirst() || new JSONObject(c.getString(0)).optBoolean("autoplay", true);
         } catch (JSONException e) {
             return true;
         }
     }
 
-    private CardKey current(CardKey key) {
-        try (Cursor c = query(key.uri(), new String[]{"_id", "reps"}, null, null)) {
+    private CardKey current(ContentProviderClient client, CardKey key) {
+        try (Cursor c = query(client, key.uri(), new String[]{"_id", "reps"}, null, null)) {
             if (!c.moveToFirst()) return null;
             return new CardKey(key.note(), key.ord(), c.getLong(0), c.getInt(1));
         }
     }
 
     boolean advanced(CardKey key) {
-        CardKey now = current(key);
+        return withProvider(true, client -> advanced(client, key));
+    }
+
+    private boolean advanced(ContentProviderClient client, CardKey key) {
+        CardKey now = current(client, key);
         return now != null && now.id() == key.id() && now.reps() > key.reps();
     }
 
     boolean grade(CardKey key, int ease, long millis) {
-        if (!key.equals(current(key))) return false;
+        return withProvider(false, client -> grade(client, key, ease, millis));
+    }
+
+    private boolean grade(ContentProviderClient client, CardKey key, int ease, long millis) {
+        if (!key.equals(current(client, key))) return false;
         ContentValues values = new ContentValues();
         values.put("note_id", key.note());
         values.put("ord", key.ord());
         values.put("answer_ease", ease);
         values.put("time_taken", millis);
-        resolver.update(SCHEDULE, values, null, null);
+        try {
+            client.update(SCHEDULE, values, null, null);
+        } catch (RemoteException e) {
+            // The write may already have reached AnkiDroid. The grade journal reconciles it on reconnect.
+            throw new Unavailable();
+        }
         // The provider can return an updated row even when its scheduler rejects the answer.
-        if (!advanced(key)) throw new Problem("AnkiDroid 未确认本次评分，请在原牌组中查看后重新开启计划。");
+        if (!advanced(client, key)) throw new Problem("AnkiDroid 未确认本次评分，请在原牌组中查看后重新开启计划。");
         return true;
     }
 
     static String explain(RuntimeException error) {
-        if (error instanceof Problem) return error.getMessage();
+        if (error instanceof Problem || error instanceof Unavailable) return error.getMessage();
         if (error instanceof SecurityException) return "请允许访问 AnkiDroid 数据库，并在 AnkiDroid 设置中启用 API。";
         if (error instanceof UnsupportedOperationException) return "请将 AnkiDroid 更新至 2.25.3 或更新版本。";
         return "无法读取或更新卡片。请打开 AnkiDroid 确认牌组可用，再重新开启计划。";

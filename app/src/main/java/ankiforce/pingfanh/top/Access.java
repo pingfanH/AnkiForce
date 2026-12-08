@@ -3,6 +3,8 @@ package ankiforce.pingfanh.top;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.app.AppOpsManager;
+import android.provider.Settings;
 import android.net.Uri;
 import android.os.Environment;
 import java.io.File;
@@ -38,6 +40,31 @@ final class Access {
 
     static void rootGranted(Context c) { state(c).edit().putBoolean("root", true).apply(); }
 
+    static boolean rootWindow(Context c) {
+        return root(c) && windowMode(c) != WindowMode.ACCESSIBILITY && !ReviewController.hasAccessibilityWindow();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void prepareRootOverlay(Context c, SharedPreferences prefs) {
+        if (windowMode(c) == WindowMode.ACCESSIBILITY || prefs.getBoolean("root_overlay_checked", false)) return;
+        // Configure an existing Root installation once. Later changes in Android settings are authoritative.
+        if (!Settings.canDrawOverlays(c) && c.getSystemService(AppOpsManager.class).checkOpNoThrow(
+                AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, android.os.Process.myUid(), c.getPackageName())
+                == AppOpsManager.MODE_DEFAULT) {
+            try { RootMedia.allowReviewOverlay(c.getCacheDir()); } catch (IOException ignored) { }
+        }
+        prefs.edit().putBoolean("root_overlay_checked", true).apply();
+    }
+
+    // A light reminder always needs a real overlay so the app underneath stays interactive.
+    static boolean serviceOverlay(Context c) {
+        return rootWindow(c) || (new Plan(c).light() && windowMode(c) == WindowMode.AUTO);
+    }
+
+    static boolean canRunService(Context c) {
+        return privileged(c) || (new Plan(c).light() && windowMode(c) == WindowMode.AUTO && Settings.canDrawOverlays(c));
+    }
+
     static boolean usesRoot(Context c) {
         if (windowMode(c) != WindowMode.ACCESSIBILITY) return true;
         return switch (MediaFiles.source(c)) {
@@ -64,6 +91,7 @@ final class Access {
             edit.putBoolean("root", allowed);
             String path = null;
             if (allowed) {
+                prepareRootOverlay(c, prefs);
                 try { path = discover(c); } catch (IOException | PackageManager.NameNotFoundException ignored) { }
             }
             if (path == null) edit.remove("media"); else edit.putString("media", path);

@@ -28,6 +28,13 @@
         <item name="android:backgroundDimAmount">0.55</item>
         <item name="android:windowTitleStyle">@android:style/TextAppearance.Material.Title</item>
     </style>
+    <style name="LightOverlayTheme" parent="OverlayTheme">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowElevation">0dp</item>
+        <item name="colorOnSecondaryContainer">@android:color/white</item>
+    </style>
+    <dimen name="light_handle_size">36dp</dimen>
     <style name="Label" parent="android:style/TextAppearance.Material.Body1">
         <item name="android:textColor">@color/home_muted</item>
         <item name="android:textSize">15sp</item>

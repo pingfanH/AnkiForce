@@ -1,6 +1,5 @@
 package ankiforce.pingfanh.top;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,8 +17,7 @@ import android.widget.Toast;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
-final class ReviewPopup extends Dialog {
-    private static final String[] RATINGS = {"忘记", "困难", "良好", "简单"};
+final class ReviewPopup extends ReviewWindow {
     private final LinearLayout ratings;
     private final Button history, reveal;
     private final TextView template;
@@ -28,25 +26,20 @@ final class ReviewPopup extends Dialog {
     private AnkiDroid.Card previous;
     private final ReviewNavigation navigation = new ReviewNavigation(SystemClock.elapsedRealtime());
     private boolean saving;
-    private long focusLostAt = -1;
-    private long shownAt;
 
     ReviewPopup(Context context, int windowType, Plan plan, AnkiDroid.Card card, MediaFiles media,
                 Supplier<AnkiDroid.Card> readPrevious, IntConsumer grade, Runnable snooze, Runnable openDeck,
                 Runnable chooseFolder) {
-        super(context, R.style.OverlayTheme);
+        super(context, R.style.OverlayTheme, windowType, R.layout.review);
         current = card;
-        setCancelable(false);
-        setContentView(R.layout.review);
         Window window = getWindow();
-        window.setType(windowType);
         window.setTitle("Anki 背词弹窗");
         float density = context.getResources().getDisplayMetrics().density;
         int available = context.getResources().getDisplayMetrics().widthPixels - Math.round(28 * density);
         window.setLayout(Math.min(available, Math.round(480 * density)), WindowManager.LayoutParams.WRAP_CONTENT);
 
         TextView heading = findViewById(R.id.round);
-        heading.setText(context.getString(R.string.round_progress, card.deckName(), plan.done(), plan.roundTarget()));
+        heading.setText(context.getString(R.string.round_progress, AnkiDroid.shortName(card.deckName()), plan.done(), plan.roundTarget()));
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         ProgressBar progress = findViewById(R.id.progress);
         progress.setMax(plan.roundTarget());
@@ -65,15 +58,9 @@ final class ReviewPopup extends Dialog {
         });
         reveal = findViewById(R.id.reveal);
         ratings = findViewById(R.id.ratings);
-        for (int i = 0; i < RATINGS.length; i++) {
-            int ease = i + 1;
-            Button button = (Button) getLayoutInflater().inflate(R.layout.review_rating, ratings, false);
-            button.setText(context.getString(R.string.rating_interval, RATINGS[i], card.intervals()[i]));
-            button.setOnClickListener(v -> {
-                if (navigation.canGrade() && !saving) grade.accept(ease);
-            });
-            ratings.addView(button);
-        }
+        addRatings(card, ease -> {
+            if (navigation.canGrade() && !saving) grade.accept(ease);
+        });
         reveal.setOnClickListener(v -> {
             navigation.reveal();
             render();
@@ -125,8 +112,8 @@ final class ReviewPopup extends Dialog {
         AnkiDroid.Card visible = reviewingPrevious ? previous : current;
         boolean answer = navigation.answer();
         Context context = getContext();
-        String name = context.getString(R.string.template_name, visible.modelName(), visible.templateName());
-        template.setText(reviewingPrevious ? context.getString(R.string.previous_template, visible.deckName(), name) : name);
+        String name = context.getString(R.string.template_name, AnkiDroid.shortName(visible.modelName()), AnkiDroid.shortName(visible.templateName()));
+        template.setText(reviewingPrevious ? context.getString(R.string.previous_template, AnkiDroid.shortName(visible.deckName()), name) : name);
         history.setText(reviewingPrevious ? R.string.return_current : R.string.previous_card);
         reveal.setText(reviewingPrevious && answer ? R.string.show_question : R.string.show_answer);
         reveal.setVisibility(reviewingPrevious || !answer ? View.VISIBLE : View.GONE);
@@ -135,35 +122,7 @@ final class ReviewPopup extends Dialog {
         face.show(visible, answer);
     }
 
-    @Override public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (focused) focusLostAt = -1;
-        else if (focusLostAt < 0) focusLostAt = SystemClock.uptimeMillis();
-    }
-
-    boolean interrupted() {
-        View decor = getWindow().getDecorView();
-        long now = SystemClock.uptimeMillis();
-        return !isShowing() || (now - shownAt >= 5_000 && (!decor.isAttachedToWindow() || !decor.isShown()))
-                || (focusLostAt >= 0 && now - focusLostAt >= 10_000);
-    }
-
-    @Override public void show() {
-        shownAt = SystemClock.uptimeMillis();
-        focusLostAt = shownAt;
-        super.show();
-    }
-
-    @Override public void dismiss() {
-        try {
-            super.dismiss();
-        } catch (IllegalArgumentException e) {
-            // WindowManager can remove the service window before the Dialog is dismissed.
-            if (getWindow().getDecorView().isAttachedToWindow()) throw e;
-        } finally {
-            face.close();
-        }
-    }
+    @Override void releaseCard() { face.close(); }
 
     void showQuestion() {
         render();

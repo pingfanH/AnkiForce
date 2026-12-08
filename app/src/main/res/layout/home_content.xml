@@ -17,6 +17,8 @@
                             android:gravity="center_vertical" android:drawableStart="@drawable/ic_schedule" android:drawablePadding="12dp"
                             android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
                             android:duplicateParentState="true" android:drawableTint="@color/plan_status_content" android:textColor="@color/plan_status_content" android:accessibilityLiveRegion="polite" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/open_anki"
+                            style="@style/PlanPermissionAction" android:text="@string/open_anki" android:visibility="gone" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/grant_deck_access"
                             style="@style/PlanPermissionAction" android:text="@string/grant_deck_access" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/grant_window_access"
@@ -33,6 +35,17 @@
                             style="@style/PlanDeckButton" android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:gravity="start|center_vertical" android:textAlignment="viewStart" android:singleLine="false"
                             app:icon="@drawable/ic_deck" app:iconSize="20dp" app:iconGravity="start" app:cornerRadius="12dp" />
+                        <TextView style="@style/PlanLabel" android:text="@string/reminder_mode" android:layout_marginTop="12dp" />
+                        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/reminder_mode"
+                            android:layout_width="match_parent" android:layout_height="wrap_content" app:singleSelection="true" app:selectionRequired="true">
+                            <com.google.android.material.button.MaterialButton android:id="@+id/force_review"
+                                style="@style/OrderButton" android:text="@string/force_review" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/light_review"
+                                style="@style/OrderButton" android:text="@string/light_review" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+                        <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/light_autoplay"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
+                            android:text="@string/light_autoplay" android:visibility="gone" />
                         <TextView style="@style/PlanLabel" android:text="@string/deck_order" android:layout_marginTop="12dp" />
                         <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/mode"
                             android:layout_width="match_parent" android:layout_height="wrap_content" app:singleSelection="true" app:selectionRequired="true">
@@ -41,7 +54,7 @@
                             <com.google.android.material.button.MaterialButton android:id="@+id/random_decks"
                                 style="@style/OrderButton" android:text="@string/random_decks" />
                         </com.google.android.material.button.MaterialButtonToggleGroup>
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        <LinearLayout android:id="@+id/force_parameters" android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:orientation="horizontal" android:baselineAligned="false" android:layout_marginTop="16dp">
                             <com.google.android.material.textfield.TextInputLayout android:id="@+id/interval_field" style="@style/PlanNumber"
                                 android:layout_marginEnd="5dp" android:hint="@string/interval">
@@ -56,7 +69,28 @@
                                     android:textColor="?attr/colorOnSurface" android:maxLength="3" android:selectAllOnFocus="true" android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
-                        <TextView style="@style/PlanHint" android:text="@string/consent" />
+                        <com.google.android.material.textfield.TextInputLayout android:id="@+id/light_interval_field" style="@style/FullPlanNumber"
+                            android:visibility="gone" android:layout_marginTop="16dp" android:hint="@string/light_interval_seconds">
+                            <com.google.android.material.textfield.TextInputEditText android:id="@+id/light_interval_seconds"
+                                android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number"
+                                android:textColor="?attr/colorOnSurface" android:maxLength="5" android:selectAllOnFocus="true" android:importantForAutofill="no" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <LinearLayout android:id="@+id/light_parameters" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp" android:orientation="horizontal" android:baselineAligned="false">
+                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/light_seconds_field" style="@style/PlanNumber"
+                                android:layout_marginEnd="5dp" android:hint="@string/light_duration">
+                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/light_seconds"
+                                    android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number"
+                                    android:textColor="?attr/colorOnSurface" android:maxLength="5" android:selectAllOnFocus="true" android:importantForAutofill="no" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/light_count_field" style="@style/PlanNumber"
+                                android:layout_marginStart="5dp" android:hint="@string/light_count">
+                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/light_goal"
+                                    android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number"
+                                    android:textColor="?attr/colorOnSurface" android:maxLength="3" android:selectAllOnFocus="true" android:importantForAutofill="no" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                        </LinearLayout>
+                        <TextView android:id="@+id/reminder_hint" style="@style/PlanHint" android:text="@string/consent" />
                         <TextView android:id="@+id/plan_edit_hint" style="@style/PlanHint" android:text="@string/pause_to_edit" android:visibility="gone" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/toggle" style="@style/PlanActionButton"
                             android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" />

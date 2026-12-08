@@ -83,6 +83,7 @@ public final class OriginalReviewActivity extends Activity {
                 main.post(() -> {
                     checking = false;
                     if (!valid()) { closeReview(); return; }
+                    plan.ankiConnected();
                     if (graded || finalRead) {
                         boolean complete = plan.settle(graded);
                         if (!graded) plan.snooze();
@@ -92,7 +93,7 @@ public final class OriginalReviewActivity extends Activity {
                 });
             } catch (RuntimeException e) {
                 main.post(() -> {
-                    if (valid()) plan.pause("计划已暂停。" + AnkiDroid.explain(e));
+                    if (valid()) plan.handleAnkiFailure(e);
                     closeReview();
                 });
             }

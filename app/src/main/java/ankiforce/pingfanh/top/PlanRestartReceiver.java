@@ -16,7 +16,7 @@ public final class PlanRestartReceiver extends BroadcastReceiver {
         Plan plan = new Plan(context);
         if (ReviewRecovery.RECOVER.equals(action) && plan.enabled() && plan.pending() == null
                 && System.currentTimeMillis() - plan.due() >= 5 * Plan.MINUTE
-                && !Access.privileged(context) && !ReviewController.hasReviewHost()
+                && !Access.canRunService(context) && !ReviewController.hasReviewHost()
                 && ScheduledReviewActivity.unlocked(context)) {
             plan.snooze("背词弹窗服务尚未连接");
             return;

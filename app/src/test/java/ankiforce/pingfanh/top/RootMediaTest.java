@@ -53,4 +53,12 @@ public class RootMediaTest {
             }
         }
     }
+
+    @Test public void wakingAnkiOnlyRequestsTheDeckMimeTypeInTheCallersProfile() {
+        for (int profile : new int[]{0, 10}) {
+            String command = RootMedia.wakeAnkiCommand(profile * 100000 + 10423);
+            assertEquals("exec /system/bin/content gettype --user " + profile
+                    + " --uri content://com.ichi2.anki.flashcards/decks", command.split("\n")[1]);
+        }
+    }
 }

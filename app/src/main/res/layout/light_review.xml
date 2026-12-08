@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/light_strip" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:baselineAligned="false" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="0dp">
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layoutDirection="locale">
+        <HorizontalScrollView android:id="@+id/light_scroll" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:fillViewport="true" android:scrollbars="none">
+            <TextView android:id="@+id/light_text" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:singleLine="true" android:includeFontPadding="false" android:minHeight="36dp"
+                android:gravity="center" android:textDirection="firstStrong" android:textColor="@android:color/white"
+                android:textSize="16sp" android:accessibilityLiveRegion="polite" />
+        </HorizontalScrollView>
+        <LinearLayout android:id="@+id/ratings" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingBottom="3dp" android:visibility="gone" />
+    </LinearLayout>
+    <ImageButton android:id="@+id/light_replay" android:layout_width="32dp" android:layout_height="@dimen/light_handle_size"
+        android:padding="6dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_speaker"
+        android:scaleType="fitCenter" android:contentDescription="@string/light_replay" />
+    <ImageButton android:id="@+id/snooze" android:layout_width="@dimen/light_handle_size" android:layout_height="@dimen/light_handle_size"
+        android:padding="9dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_light_entry"
+        android:scaleType="fitCenter" android:contentDescription="@string/light_collapse" />
+</LinearLayout>

@@ -1,8 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
     <permission android:name="ankiforce.pingfanh.top.permission.ANKI_MEDIA" android:protectionLevel="signature" />
     <uses-permission android:name="ankiforce.pingfanh.top.permission.ANKI_MEDIA" />
     <uses-permission android:name="android.permission.ACCESS_SUPERUSER" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -57,6 +59,7 @@
         <activity android:name=".OriginalReviewActivity" android:exported="false"
             android:taskAffinity="ankiforce.pingfanh.top.original" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".OverlayEditorActivity" android:exported="false" android:theme="@style/HomeTheme" />
         <activity android:name=".MediaFolderActivity" android:exported="false"
             android:taskAffinity="ankiforce.pingfanh.top.media" android:excludeFromRecents="true"
             android:theme="@style/MediaPickerTheme" />

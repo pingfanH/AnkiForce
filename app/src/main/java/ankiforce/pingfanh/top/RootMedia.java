@@ -30,9 +30,13 @@ final class RootMedia {
     }
 
     private static String text(String script, String input, File cache) throws IOException {
+        return text(script, input, cache, 90);
+    }
+
+    private static String text(String script, String input, File cache, int timeoutSeconds) throws IOException {
         File result = File.createTempFile("anki-root-", ".tmp", cache);
         try {
-            run(script, input, result);
+            run(script, input, result, timeoutSeconds);
             return new String(Files.readAllBytes(result.toPath()), StandardCharsets.UTF_8).trim();
         } finally { Files.deleteIfExists(result.toPath()); }
     }
@@ -50,10 +54,21 @@ final class RootMedia {
         return validLine(path) && path.startsWith("/") ? path : null;
     }
 
-    static void openReview(File cache) throws IOException {
+    static void allowReviewOverlay(File cache) throws IOException {
         int user = android.os.Process.myUid() / 100000;
-        text(REQUIRE_ROOT + "exec /system/bin/am start --user " + user
-                + " -n ankiforce.pingfanh.top/.ScheduledReviewActivity", "", cache);
+        text(REQUIRE_ROOT + "exec /system/bin/cmd appops set --user " + user
+                + " ankiforce.pingfanh.top SYSTEM_ALERT_WINDOW allow", "", cache, 6);
+    }
+
+    static String wakeAnkiCommand(int uid) {
+        // Asking the provider for its deck MIME type starts its process without opening a task.
+        return REQUIRE_ROOT + "exec /system/bin/content gettype --user " + uid / 100000
+                + " --uri content://com.ichi2.anki.flashcards/decks";
+    }
+
+    static boolean wakeAnki(File cache) throws IOException {
+        String result = text(wakeAnkiCommand(android.os.Process.myUid()), "", cache, 6);
+        return result.endsWith("vnd.android.cursor.dir/vnd.com.ichi2.anki.deck");
     }
 
     static String restartCommand(int uid) {
@@ -127,6 +142,10 @@ final class RootMedia {
     }
 
     private static void run(String script, String input, File output) throws IOException {
+        run(script, input, output, 90);
+    }
+
+    private static void run(String script, String input, File output, int timeoutSeconds) throws IOException {
         Process process;
         try {
             process = new ProcessBuilder("su", "-c", script).redirectOutput(output)
@@ -136,7 +155,7 @@ final class RootMedia {
             try (OutputStream stdin = process.getOutputStream()) {
                 stdin.write(input.getBytes(StandardCharsets.UTF_8));
             }
-            if (!process.waitFor(90, TimeUnit.SECONDS)) throw new IOException("Root 请求超时，请检查授权。");
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) throw new IOException("Root 请求超时，请检查授权。");
             if (process.exitValue() != 0) throw new IOException("读取失败，请确认 Root 管理器已授权，并检查所选路径。");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

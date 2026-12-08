@@ -12,6 +12,7 @@ import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Log;
 
 public final class EnhancedReviewService extends Service implements SharedPreferences.OnSharedPreferenceChangeListener {
@@ -24,13 +25,13 @@ public final class EnhancedReviewService extends Service implements SharedPrefer
 
     static void sync(Context c) {
         Intent service = new Intent(c, EnhancedReviewService.class);
-        if (!new Plan(c).enabled() || !Access.privileged(c)) {
+        if (!new Plan(c).enabled() || !Access.canRunService(c)) {
             if (running) c.stopService(service);
         } else startIfNeeded(c, service);
     }
 
     static void restore(Context c) {
-        if (new Plan(c).enabled() && Access.privileged(c)) startIfNeeded(c, new Intent(c, EnhancedReviewService.class));
+        if (new Plan(c).enabled() && Access.canRunService(c)) startIfNeeded(c, new Intent(c, EnhancedReviewService.class));
     }
 
     private static void startIfNeeded(Context c, Intent service) {
@@ -58,8 +59,9 @@ public final class EnhancedReviewService extends Service implements SharedPrefer
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (!plan.enabled()) { stopSelf(); return START_NOT_STICKY; }
-        if (Access.windowMode(this) == Access.WindowMode.AUTO && (Access.moduleInThisProcess || ModuleMedia.active()))
-            verified = true;
+        if (Access.windowMode(this) == Access.WindowMode.AUTO
+                && ((!Access.root(this) && (Access.moduleInThisProcess || ModuleMedia.active()))
+                    || (plan.light() && Settings.canDrawOverlays(this)))) verified = true;
         if (!checking && !verified) {
             checking = true;
             Context app = getApplicationContext();
@@ -73,7 +75,7 @@ public final class EnhancedReviewService extends Service implements SharedPrefer
 
     private void check() {
         if (destroyed) return;
-        if (!plan.enabled() || (verified && !Access.privileged(this))) stopSelf();
+        if (!plan.enabled() || (verified && !Access.canRunService(this))) stopSelf();
         else if (verified) review.attach();
     }
 

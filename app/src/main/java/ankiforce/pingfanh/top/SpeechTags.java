@@ -18,7 +18,7 @@ final class SpeechTags {
     private static final Pattern TTS = Pattern.compile(
             "(?is)\\{\\{\\s*tts\\s+([^:{}]+):([^{}]+)\\}\\}|\\[anki:tts\\s+([^\\]]+)\\](.*?)\\[/anki:tts\\]");
     private static final Pattern FIELD = Pattern.compile("\\{\\{([^{}]+)\\}\\}");
-    private static final Pattern CLOZE = Pattern.compile("(?is)\\{\\{c(\\d+)::(.*?)(?:::(.*?))?\\}\\}");
+    private static final Pattern CLOZE = Pattern.compile("(?i)\\{\\{c(\\d+)::((?:[^{}]++|\\{(?!\\{)|\\}(?!\\}))*+)\\}\\}");
 
     static Map<String, Line> resolve(String qfmt, String afmt, String front, String back,
                                      Map<String, String> fields, int ord) {
@@ -89,16 +89,28 @@ final class SpeechTags {
         String value = fields.getOrDefault(parts[parts.length - 1].trim(), "");
         List<String> filters = Arrays.asList(parts);
         if (!filters.contains("cloze") && !filters.contains("cloze-only")) return value;
-        Matcher clozes = CLOZE.matcher(value);
+        return clozeText(value, ord, answer, filters.contains("cloze-only"));
+    }
+
+    static String clozeText(String value, int ord, boolean answer, boolean only) {
+        if (!value.contains("{{")) return only ? "" : value;
         List<String> hidden = new ArrayList<>();
-        StringBuffer text = new StringBuffer();
-        while (clozes.find()) {
-            boolean current = Integer.toString(ord + 1).equals(clozes.group(1));
-            if (current) hidden.add(clozes.group(2));
-            String replacement = current && !answer ? (clozes.group(3) == null ? "…" : clozes.group(3)) : clozes.group(2);
-            clozes.appendReplacement(text, Matcher.quoteReplacement(replacement));
+        while (true) {
+            Matcher clozes = CLOZE.matcher(value);
+            if (!clozes.find()) break;
+            StringBuffer text = new StringBuffer();
+            do {
+                boolean current = Integer.toString(ord + 1).equals(clozes.group(1));
+                String body = clozes.group(2);
+                int split = body.indexOf("::");
+                String content = split < 0 ? body : body.substring(0, split);
+                String hint = split < 0 ? "…" : body.substring(split + 2);
+                if (current && only) hidden.add(content);
+                String replacement = current && !answer ? hint : content;
+                clozes.appendReplacement(text, Matcher.quoteReplacement(replacement));
+            } while (clozes.find());
+            value = clozes.appendTail(text).toString();
         }
-        clozes.appendTail(text);
-        return filters.contains("cloze-only") ? String.join(", ", hidden) : text.toString();
+        return only ? String.join(", ", hidden) : value;
     }
 }

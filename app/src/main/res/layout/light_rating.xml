@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+    android:minHeight="38dp" android:orientation="vertical" android:gravity="center"
+    android:foreground="?android:attr/selectableItemBackground" android:focusable="true">
+    <TextView android:id="@+id/rating_label" android:background="@drawable/light_rating_label" android:paddingHorizontal="7dp"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:importantForAccessibility="no" android:textColor="@android:color/white" android:textSize="14sp" />
+    <TextView android:id="@+id/light_interval" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:importantForAccessibility="no" android:textColor="#F2FFFFFF" android:textSize="11sp"
+        android:gravity="center" />
+</LinearLayout>

@@ -20,7 +20,7 @@ public final class ScheduledReviewActivity extends Activity {
     }
 
     boolean canHostReview() {
-        return getIntent().getBooleanExtra(FROM_HOME, false) || Access.privileged(this);
+        return !new Plan(this).light() && (getIntent().getBooleanExtra(FROM_HOME, false) || Access.privileged(this));
     }
 
     @Override protected void onNewIntent(Intent intent) {
