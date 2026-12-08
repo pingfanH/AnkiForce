@@ -50,6 +50,10 @@
 
 </details>
 
+## 许可证
+
+AnkiForce 项目代码采用 GNU 通用公共许可证第 3 版（`GPL-3.0-only`）。[许可证全文](LICENSE)
+
 [apk]: https://github.com/pingfanH/AnkiForce/releases/latest/download/AnkiForce.apk
 [guide]: docs/guide.md
 [issues]: https://github.com/pingfanH/AnkiForce/issues
